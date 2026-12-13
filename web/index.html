@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coupon Hub · 高并发优惠券系统可视化控制台</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <header class="border-b border-slate-800 bg-slate-900/70 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight text-sky-400">Coupon Hub 可视化演示台</h1>
+        <p class="text-xs text-slate-400 mt-0.5">FastAPI · 云 MySQL 8.4 (2库×4表) · WSL Redis Lua · ARQ · 百万行流式 Excel</p>
+      </div>
+      <div class="flex items-center gap-3 text-xs">
+        <a href="/docs" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Swagger API</a>
+        <span id="health-badge" class="px-3 py-1.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">检测中...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Panel 1: Responsibility Chain & Idempotency -->
+    <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+      <h2 class="text-base font-semibold text-white">1. 模板创建 · 责任链校验 &amp; @idempotent 幂等</h2>
+      <p class="text-xs text-slate-400 mt-1">提交表单实时展示 4 节点校验链路，支持双击模拟重复提交拦截。</p>
+      <div class="mt-4 p-4 rounded-lg bg-slate-950/60 border border-slate-800 text-xs text-slate-400">
+        TODO(Phase 4): 接入 <code>POST /api/v1/templates</code> 表单与责任链节点高亮轨迹。
+      </div>
+    </section>
+
+    <!-- Panel 2: Sharding Distribution -->
+    <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-semibold text-white">2. 分库分表 · 2库 × 4表 (8 分片分布)</h2>
+          <p class="text-xs text-slate-400 mt-1">实时展示 coupon_db_0 / coupon_db_1 各分表行数均匀度。</p>
+        </div>
+        <button id="refresh-shards" class="text-xs px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 hover:bg-sky-500/30">刷新</button>
+      </div>
+      <div id="shard-chart" class="h-56 mt-3"></div>
+    </section>
+
+    <!-- Panel 3: Streaming Excel 1M Rows -->
+    <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+      <h2 class="text-base font-semibold text-white">3. 百万行 Excel 流式推送 · RSS 内存监控</h2>
+      <p class="text-xs text-slate-400 mt-1">O(1) 内存流式解析 + 1000 行/批 ARQ 入队，防止 OOM。</p>
+      <div class="mt-4 p-4 rounded-lg bg-slate-950/60 border border-slate-800 text-xs text-slate-400">
+        TODO(Phase 4): 接入上传/一键生成测试 Excel + 进度条 + RSS 内存折线图。
+      </div>
+    </section>
+
+    <!-- Panel 4: Redis Lua Atomic Claim Concurrency -->
+    <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+      <h2 class="text-base font-semibold text-white">4. Redis Lua 高并发抢券 · 防超卖压测台</h2>
+      <p class="text-xs text-slate-400 mt-1">实时展示库存归零、QPS/P99、售罄/限领拦截及 MySQL 最终一致性校验。</p>
+      <div class="mt-4 p-4 rounded-lg bg-slate-950/60 border border-slate-800 text-xs text-slate-400">
+        TODO(Phase 4): 接入一键并发压测触发器与 Redis vs MySQL 一致性核对灯。
+      </div>
+    </section>
+  </main>
+
+  <script>
+    async function checkHealth() {
+      const badge = document.getElementById('health-badge');
+      try {
+        const res = await fetch('/api/v1/health');
+        const data = await res.json();
+        badge.textContent = data.status === 'ok' ? '服务正常' : '异常';
+      } catch {
+        badge.textContent = '连接失败';
+      }
+    }
+
+    async function loadShards() {
+      const el = document.getElementById('shard-chart');
+      if (!window.echarts) return;
+      const chart = echarts.init(el);
+      const res = await fetch('/api/v1/dashboard/shards');
+      const data = await res.json();
+      const labels = data.user_coupon_shards.map(s => `${s.db}.${s.table.replace('t_user_coupon_', 't')}`);
+      const values = data.user_coupon_shards.map(s => s.rows);
+      chart.setOption({
+        backgroundColor: 'transparent',
+        tooltip: { trigger: 'axis' },
+        xAxis: { type: 'category', data: labels, axisLabel: { color: '#94a3b8', fontSize: 10, rotate: 20 } },
+        yAxis: { type: 'value', axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
+        series: [{ name: '用户券行数', type: 'bar', data: values, itemStyle: { color: '#38bdf8', borderRadius: [4, 4, 0, 0] } }]
+      });
+    }
+
+    document.getElementById('refresh-shards').addEventListener('click', loadShards);
+    checkHealth();
+    loadShards();
+  </script>
+</body>
+</html>

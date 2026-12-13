@@ -1,0 +1,1 @@
+"""Coupon Hub backend package."""
