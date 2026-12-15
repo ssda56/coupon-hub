@@ -16,6 +16,7 @@ from app.core.sharding import ShardingRouter
 from app.core.snowflake import SnowflakeGenerator
 from app.services.batch_push_service import BatchPushService
 from app.services.claim_service import ClaimService
+from app.services.redemption_service import RedemptionService
 from app.services.template_service import TemplateService
 
 logger = get_logger(__name__)
@@ -30,6 +31,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     sharding_router = ShardingRouter(settings)
     redis_manager = RedisManager(settings)
+    await redis_manager.load_lua_scripts()
     id_gen = SnowflakeGenerator(
         datacenter_id=settings.snowflake_datacenter_id,
         worker_id=settings.snowflake_worker_id,
@@ -39,12 +41,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.sharding_router = sharding_router
     app.state.redis_manager = redis_manager
     app.state.template_service = TemplateService(sharding_router, redis_manager, id_gen)
+    app.state.redemption_service = RedemptionService(sharding_router, app.state.template_service)
     app.state.claim_service = ClaimService(sharding_router, redis_manager)
     app.state.batch_push_service = BatchPushService(sharding_router, redis_manager, id_gen)
 
     logger.info("coupon_hub_started", env=settings.app_env, total_shards=settings.total_shards)
     yield
 
+    await app.state.batch_push_service.close()
     await sharding_router.close()
     await redis_manager.close()
     logger.info("coupon_hub_stopped")

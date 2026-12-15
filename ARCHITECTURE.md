@@ -15,7 +15,7 @@
 2. **Unified `@idempotent` Decorator (`app/core/idempotent.py`)**: Redis `SET NX EX` state machine (`PROCESSING:<token>` -> `DONE`) with owner-checked Lua release/transition, protecting both merchant API creation (`IdempotentScene.API`) and ARQ message consumption (`IdempotentScene.MQ`).
 3. **Application-Layer Sharding (`app/core/sharding.py` + `app/core/snowflake.py`)**:
    - Formula: `slot = shard_key % 8`, `db_idx = slot // 4`, `table_idx = slot % 4` (avoids even/odd skew).
-   - `t_coupon_template_{0..3}` sharded by `shop_number`; `t_user_coupon_{0..3}` sharded by `user_id` with unique key `uk_user_tpl_seq(user_id, template_id, claim_seq)`.
+   - `t_coupon_template_{0..3}` sharded by `shop_number`; `t_user_coupon_{0..3}` sharded by `user_id` with unique key `uk_user_tpl_src_seq(user_id, template_id, source, claim_seq)` so self-claim and merchant batch push cannot silently suppress each other.
    - `t_coupon_task` lives in `coupon_db_0` as non-sharded task metadata.
 4. **O(1)-Memory Streaming Excel Push (`app/domain/excel_streamer.py`)**: Streams `.xlsx` rows in bounded batches (`EXCEL_BATCH_SIZE=1000`), dispatches deterministic ARQ batch jobs, groups writes per `(db_idx, table_idx)` shard for bulk `INSERT IGNORE`, and records peak RSS memory via `psutil`.
 5. **Redis Lua Atomic Claim (`app/domain/lua/claim_coupon.lua`)**:
@@ -23,6 +23,13 @@
    - Single atomic `EVALSHA` validates window, user limit, and remaining stock, then decrements stock and increments user claimed count.
    - Return codes: `0=OK`, `1=TEMPLATE_NOT_FOUND`, `2=NOT_IN_VALID_WINDOW`, `3=SOLD_OUT`, `4=LIMIT_EXCEEDED`.
    - On `0=OK`, enqueues ARQ job `persist_user_coupon`; permanent failures run `rollback_coupon.lua`.
+
+## 2.1 Shopping System TCC Integration
+
+- `t_user_coupon_*` stores `order_id`, `locked_at`, and `used_at`; status `3=LOCKED` participates in a TCC lifecycle: `preview` → `lock` (try) → `redeem` (confirm) or `release` (cancel).
+- Preview reads user coupons from one `user_id` shard, prefers Redis template rules, and on cache miss routes by the coupon row’s `shop_number` to exactly one template shard.
+- Lock/redeem/release use optimistic `UPDATE ... WHERE status=...` transitions and same-order idempotent retries. A five-minute ARQ cron releases locks older than 30 minutes across all eight shards.
+- `sdk/coupon_sdk` is an independent async client with only `httpx` and `pydantic` runtime dependencies, deterministic idempotency keys, bounded retries, and string snowflake IDs.
 
 ## 3. Implementation Phases
 

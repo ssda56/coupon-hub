@@ -54,3 +54,22 @@ async def test_mq_idempotent_skips_already_done_message() -> None:
     assert await consume("msg-42") == {"skipped": True}
     assert calls == 1
     await redis.aclose()
+
+
+async def test_expired_owner_cannot_release_a_new_workers_lock() -> None:
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+
+    @idempotent(
+        scene=IdempotentScene.API,
+        key_builder=lambda req_id: req_id,
+        redis_getter=lambda req_id: redis,
+    )
+    async def create_tpl(req_id: str) -> str:
+        await redis.set(f"idem:api:create_tpl:{req_id}", "NEW_OWNER")
+        raise RuntimeError("old worker failed after lock expiry")
+
+    with pytest.raises(RuntimeError):
+        await create_tpl("req-1")
+
+    assert await redis.get("idem:api:create_tpl:req-1") == "NEW_OWNER"
+    await redis.aclose()

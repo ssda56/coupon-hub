@@ -46,6 +46,6 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
-testpaths = ["tests"]
+testpaths = ["tests", "sdk/tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

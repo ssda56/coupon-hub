@@ -46,6 +46,45 @@ uv run uvicorn app.main:app --reload --port 8001
 uv run arq app.worker.arq_worker.WorkerSettings
 ```
 
+### 6. 压测脚本
+
+```powershell
+# 百万行 XLSX 流式解析：输出吞吐量、批次数与峰值 RSS
+uv run python scripts/bench_excel_1m.py --rows 1000000 --batch-size 1000
+
+# 离线并发抢券（不同用户）：fakeredis[lua] 验证库存守恒与入队数量
+uv run python scripts/bench_claim_concurrency.py --embedded --unique-users --requests 1000 --concurrency 100 --stock 100
+
+# 离线同人并发：验证单人限领 3 张与防重复
+uv run python scripts/bench_claim_concurrency.py --embedded --requests 1000 --concurrency 100 --stock 100 --user-limit 3
+
+# 在线并发抢测：对已创建的隔离模板执行，并可校验 Redis / MySQL 最终一致性
+uv run python scripts/bench_claim_concurrency.py --base-url http://127.0.0.1:8001 --template-id 9001 --unique-users --requests 1000 --concurrency 100 --stock 100 --check-redis --check-mysql
+```
+
+在线压测请使用专门创建的测试模板和用户 ID 段，避免与真实业务数据混用。
+
+### 7. 购物系统核销 SDK
+
+`sdk/` 是可独立安装的轻量异步客户端，运行时仅依赖 `httpx` 与 `pydantic`：
+
+```python
+from coupon_sdk import AsyncCouponClient
+
+async with AsyncCouponClient("http://127.0.0.1:8001", timeout=5, max_retries=2) as coupons:
+    preview = await coupons.preview(user_id="10001", shop_number="20001", order_amount="99.50")
+    if preview.best_coupon_id:
+        await coupons.lock(
+            user_id="10001",
+            coupon_id=preview.best_coupon_id,
+            order_id="9007199254740993",
+            order_amount="99.50",
+        )
+        await coupons.redeem("10001", preview.best_coupon_id, "9007199254740993")
+```
+
+也可显式创建客户端，并在 FastAPI lifespan 结束时调用 `await client.aclose()`。
+
 ## 校验命令
 
 ```powershell

@@ -3,8 +3,12 @@
 from datetime import datetime
 from decimal import Decimal
 from enum import IntEnum
+from typing import Annotated
 
 from pydantic import BaseModel, Field
+
+POSITIVE_ID_PATTERN = r"^[1-9][0-9]*$"
+PositiveId = Annotated[str, Field(pattern=POSITIVE_ID_PATTERN)]
 
 
 class CouponType(IntEnum):
@@ -42,7 +46,7 @@ class ValidationStepResult(BaseModel):
 class TemplateCreateResponse(BaseModel):
     """Response returned after coupon template creation."""
 
-    template_id: int
+    template_id: str
     shop_number: int
     shard_db: str
     shard_table: str
@@ -69,10 +73,50 @@ class ClaimCouponResponse(BaseModel):
 class BatchPushTaskStatus(BaseModel):
     """Status snapshot for a streaming Excel push task."""
 
-    task_id: int
-    template_id: int
+    task_id: str
+    template_id: str
     status: str
     total_rows: int = 0
     enqueued_rows: int = 0
+    processed_rows: int = 0
     persisted_rows: int = 0
     peak_rss_mb: float = 0.0
+
+
+class CouponPreviewRequest(BaseModel):
+    user_id: PositiveId
+    shop_number: PositiveId
+    order_amount: Decimal = Field(..., gt=0)
+
+
+class CouponLockRequest(BaseModel):
+    user_id: PositiveId
+    coupon_id: PositiveId
+    order_id: PositiveId
+    order_amount: Decimal = Field(..., gt=0)
+
+
+class CouponActionRequest(BaseModel):
+    user_id: PositiveId
+    coupon_id: PositiveId
+    order_id: PositiveId
+
+
+class CouponPreviewItem(BaseModel):
+    coupon_id: str
+    template_id: str
+    shop_number: str
+    discount_amount: Decimal
+    payable_amount: Decimal
+
+
+class CouponPreviewResponse(BaseModel):
+    available_coupons: list[CouponPreviewItem]
+    best_coupon_id: str | None
+    payable_amount: Decimal
+
+
+class CouponActionResponse(BaseModel):
+    coupon_id: str
+    order_id: str
+    status: str

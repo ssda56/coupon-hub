@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "coupon-sdk"
+version = "0.1.0"
+description = "Independent async Python client SDK for the coupon-hub coupon API."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "httpx>=0.27.0",
+    "pydantic>=2.9.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["coupon_sdk*"]

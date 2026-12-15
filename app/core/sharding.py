@@ -95,7 +95,10 @@ class ShardingRouter:
                 max_overflow=20,
                 pool_pre_ping=True,
                 pool_recycle=1800,
-                connect_args={"connect_timeout": 10},
+                connect_args={
+                    "connect_timeout": 10,
+                    "init_command": "SET time_zone = '+08:00'",
+                },
             )
             self._sessionmakers[db_idx] = async_sessionmaker(
                 self._engines[db_idx], expire_on_commit=False

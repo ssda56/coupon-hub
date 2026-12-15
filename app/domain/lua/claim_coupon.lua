@@ -42,4 +42,13 @@ end
 
 local new_stock = redis.call('DECR', stock_key)
 local new_claimed = redis.call('HINCRBY', users_key, user_id, 1)
+local users_ttl = redis.call('TTL', users_key)
+if users_ttl == -1 then
+    local stock_ttl = redis.call('TTL', stock_key)
+    if stock_ttl > 0 then
+        redis.call('EXPIRE', users_key, stock_ttl)
+    else
+        redis.call('EXPIRE', users_key, math.max(valid_end - now_ts + 86400, 1))
+    end
+end
 return {0, new_claimed, new_stock}

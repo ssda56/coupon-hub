@@ -8,3 +8,6 @@ __pycache__/
 data/
 *.xlsx
 *.log
+*.egg-info/
+build/
+dist/
