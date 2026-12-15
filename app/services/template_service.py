@@ -217,7 +217,6 @@ class TemplateService:
                     limit_per_user=int(cached[7]),
                     status=int(cached[8]),
                 )
-                await self._cache_rule(rule)
                 return rule
             except (ArithmeticError, TypeError, ValueError):
                 logger.warning("template_rule_cache_invalid", template_id=template_id)
@@ -227,8 +226,8 @@ class TemplateService:
             result = await session.execute(
                 text(
                     f"SELECT `id`, `shop_number`, `coupon_type`, `threshold_amount`, "
-                    f"`discount_amount`, `discount_rate`, `valid_start_time`, `valid_end_time` "
-                    "`limit_per_user` "
+                    f"`discount_amount`, `discount_rate`, `valid_start_time`, `valid_end_time`, "
+                    "`limit_per_user`, "
                     "`status` "
                     f"FROM `{target.table_name}` WHERE `id` = :id LIMIT 1"
                 ),

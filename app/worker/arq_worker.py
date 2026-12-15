@@ -258,6 +258,7 @@ async def release_expired_locks(ctx: dict[str, Any]) -> dict[str, int]:
     templates: TemplateService = ctx["template_service"]
     released = 0
     for target in router.all_targets("t_user_coupon"):
+        last_id = 0
         for _ in range(MAX_LOCK_BATCHES_PER_SHARD):
             async with router.session(target.db_idx) as session:
                 result = await session.execute(
@@ -265,23 +266,32 @@ async def release_expired_locks(ctx: dict[str, Any]) -> dict[str, int]:
                         f"SELECT `id`, `template_id`, `shop_number`, `order_id` "
                         f"FROM `{target.table_name}` WHERE `status` = 3 "
                         f"AND `locked_at` < NOW() - INTERVAL {LOCK_TIMEOUT_MINUTES} MINUTE "
+                        "AND `id` > :last_id ORDER BY `id` ASC "
                         f"LIMIT {LOCK_BATCH_SIZE}"
-                    )
+                    ),
+                    {"last_id": last_id},
                 )
                 rows = result.mappings().all()
-            if not rows:
-                break
-            for row in rows:
-                rule = await templates.get_rule(int(row["template_id"]), int(row["shop_number"]))
-                if rule is None:
-                    logger.error(
-                        "release_expired_lock_template_missing",
-                        coupon_id=int(row["id"]),
-                        template_id=int(row["template_id"]),
+                if not rows:
+                    break
+                for row in rows:
+                    if row["order_id"] is None:
+                        logger.error(
+                            "release_expired_lock_order_missing",
+                            coupon_id=int(row["id"]),
+                        )
+                        continue
+                    rule = await templates.get_rule(
+                        int(row["template_id"]), int(row["shop_number"])
                     )
-                    continue
-                next_status = 0 if int(time.time()) <= rule.valid_end_ts else 2
-                async with router.session(target.db_idx) as session:
+                    if rule is None:
+                        logger.error(
+                            "release_expired_lock_template_missing",
+                            coupon_id=int(row["id"]),
+                            template_id=int(row["template_id"]),
+                        )
+                        continue
+                    next_status = 0 if int(time.time()) <= rule.valid_end_ts else 2
                     update = await session.execute(
                         text(
                             f"UPDATE `{target.table_name}` SET `status` = :next_status, "
@@ -295,8 +305,9 @@ async def release_expired_locks(ctx: dict[str, Any]) -> dict[str, int]:
                             "next_status": next_status,
                         },
                     )
-                    await session.commit()
                     released += max(int(getattr(update, "rowcount", 0) or 0), 0)
+                await session.commit()
+                last_id = int(rows[-1]["id"])
             if len(rows) < LOCK_BATCH_SIZE:
                 break
     logger.info("release_expired_locks_completed", released=released)

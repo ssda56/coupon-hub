@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
+from unittest.mock import AsyncMock
 
 import fakeredis.aioredis
 import pytest
@@ -140,7 +141,7 @@ class RuleRouter:
         yield self.session_obj
 
 
-async def test_get_rule_prefers_complete_redis_cache() -> None:
+async def test_get_rule_prefers_complete_redis_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
     await redis.hset(
         "coupon:tpl:meta:9001",
@@ -157,6 +158,8 @@ async def test_get_rule_prefers_complete_redis_cache() -> None:
         },
     )
     service = TemplateService(RuleRouter(), FakeRedisManager(redis), SnowflakeGenerator())  # type: ignore[arg-type]
+    cache_spy = AsyncMock()
+    monkeypatch.setattr(service, "_cache_rule", cache_spy)
 
     rule = await service.get_rule(9001, 10001)
 
@@ -164,6 +167,7 @@ async def test_get_rule_prefers_complete_redis_cache() -> None:
     assert rule.threshold_amount == Decimal("100.00")
     assert rule.limit_per_user == 3
     assert rule.valid_start_ts == 100
+    cache_spy.assert_not_awaited()
     await redis.aclose()
 
 
@@ -178,6 +182,8 @@ async def test_get_rule_cache_miss_routes_one_template_shard_and_backfills() -> 
     assert rule.limit_per_user == 3
     assert len(router.session_obj.statements) == 1
     sql, params = router.session_obj.statements[0]
+    select_columns = sql.split(" FROM ", 1)[0]
+    assert "`valid_end_time`, `limit_per_user`, `status`" in select_columns
     assert "FROM `t_coupon_template_3`" in sql
     assert params == {"id": 9001}
     assert await redis.hget("coupon:tpl:meta:9001", "discount_amount") == "20.00"
