@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Coupon Center 用户领券中心：领取优惠券，查看我的优惠券。" />
+  <title>领券中心 · Coupon Center</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            canvas: "#FFFFFF",
+            surface: "#F7F7F7",
+            ink: "#191919",
+            brand: "#3665F3",
+            deal: "#E53238",
+            dealSoft: "#FFF1F2",
+          },
+          fontFamily: {
+            sans: ["Inter", '"PingFang SC"', '"Microsoft YaHei"', "sans-serif"],
+          },
+          boxShadow: {
+            ticket: "0 10px 30px rgba(25, 25, 25, 0.08)",
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      --canvas: #FFFFFF;
+      --surface: #F7F7F7;
+      --ink: #191919;
+      --brand: #3665F3;
+      --deal: #E53238;
+      --deal-soft: #FFF1F2;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    [hidden] { display: none !important; }
+
+    .tab-button { position: relative; border-bottom: 2px solid transparent; padding: 0.75rem 0.25rem; font-size: 1rem; font-weight: 600; color: rgba(25, 25, 25, 0.55); transition: color 160ms ease, border-color 160ms ease; }
+    .tab-button:hover { color: #191919; }
+    .tab-button[aria-selected="true"] { color: #191919; border-bottom-color: #3665F3; }
+    .tab-button:focus-visible { outline: 2px solid #3665F3; outline-offset: 2px; border-radius: 4px; }
+
+    .ticket-card { position: relative; }
+    .ticket-face { width: 7rem; flex: 0 0 7rem; }
+    .ticket-face[data-tone="deal"] { background-color: var(--deal); background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0)); }
+    .ticket-face[data-tone="brand"] { background-color: var(--brand); background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0)); }
+    .ticket-face::after { content: ""; position: absolute; right: 0; top: 0.75rem; bottom: 0.75rem; border-right: 1px dashed rgba(255, 255, 255, 0.55); }
+    .ticket-card::before,
+    .ticket-card::after { content: ""; position: absolute; left: 7rem; z-index: 3; width: 1.25rem; height: 1.25rem; border-radius: 9999px; background: var(--canvas); box-shadow: 0 0 0 1px rgba(25, 25, 25, 0.08); transform: translateX(-50%); pointer-events: none; }
+    .ticket-card::before { top: -0.625rem; }
+    .ticket-card::after { bottom: -0.625rem; }
+    @media (min-width: 640px) {
+      .ticket-face { width: 8.5rem; flex-basis: 8.5rem; }
+      .ticket-card::before, .ticket-card::after { left: 8.5rem; }
+    }
+    #toast-box[data-tone="success"] { background: #3665F3; }
+    #toast-box[data-tone="error"] { background: #E53238; }
+    #toast-box[data-tone="info"] { background: #191919; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-canvas font-sans text-ink antialiased">
+  <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:text-white">跳到主要内容</a>
+
+  <header class="sticky top-0 z-40 border-b border-ink/10 bg-canvas/95 backdrop-blur">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-6">
+      <div class="flex min-w-0 flex-wrap items-center gap-3">
+        <h1 class="whitespace-nowrap text-lg font-bold tracking-tight sm:text-xl">🎟️ Coupon Center · 领券中心</h1>
+        <a id="back-to-shop" href="/" class="inline-flex items-center gap-1 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-sm font-medium text-ink transition hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30">← 返回商城</a>
+      </div>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+        <form id="user-switch-form" class="flex items-center gap-1 rounded-full border border-ink/10 bg-surface px-2 py-1" novalidate>
+          <label for="user-id-input" class="pl-1 text-xs font-medium text-ink/60">当前用户 ID</label>
+          <input id="user-id-input" name="user_id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="1" pattern="[1-9][0-9]*" aria-label="当前用户 ID，可修改后切换" class="w-20 rounded-full border border-ink/10 bg-canvas px-2.5 py-1 text-sm font-semibold text-ink outline-none focus:border-brand sm:w-24" />
+          <button id="user-id-switch" type="submit" class="rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white transition hover:bg-brand/90">切换</button>
+        </form>
+        <a id="dev-console-link" href="/" class="inline-flex items-center gap-1 rounded-full border border-ink/15 px-3 py-1.5 text-sm font-medium text-ink transition hover:border-brand hover:text-brand">🔧 开发者演示台</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 sm:px-6">
+    <section class="relative overflow-hidden rounded-3xl bg-dealSoft px-6 py-8 sm:px-10 sm:py-10">
+      <span aria-hidden="true" class="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-deal/10"></span>
+      <span aria-hidden="true" class="pointer-events-none absolute -bottom-24 right-24 h-40 w-40 rounded-full bg-brand/10"></span>
+      <div class="relative max-w-2xl">
+        <p class="text-xs font-bold tracking-[0.2em] text-deal">领券中心</p>
+        <h2 id="hero-title" class="mt-2 text-2xl font-bold leading-tight text-ink sm:text-3xl">好券随心领，下单更划算</h2>
+        <p class="mt-2 text-sm leading-relaxed text-ink/60">挑选心仪优惠券，领取成功后可在「我的优惠券」中查看，到商城结算时自动抵扣。</p>
+      </div>
+    </section>
+
+    <div class="mt-8 flex flex-col gap-2 border-b border-ink/10 sm:flex-row sm:items-center sm:justify-between">
+      <div role="tablist" aria-label="优惠券中心导航" class="flex items-center gap-5">
+        <button id="tab-center" role="tab" type="button" aria-selected="true" aria-controls="panel-center" tabindex="0" class="tab-button">领券中心</button>
+        <button id="tab-mine" role="tab" type="button" aria-selected="false" aria-controls="panel-mine" tabindex="-1" class="tab-button">我的优惠券</button>
+      </div>
+      <form id="shop-filter-form" class="flex flex-wrap items-center gap-2 pb-2" role="search" aria-label="按店铺号筛选">
+        <label for="shop-filter-input" class="text-xs font-medium text-ink/60">店铺号筛选</label>
+        <input id="shop-filter-input" type="text" inputmode="numeric" autocomplete="off" placeholder="输入店铺号" class="w-28 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-sm text-ink outline-none placeholder:text-ink/40 focus:border-brand" />
+        <button type="submit" class="rounded-full border border-ink/15 px-3 py-1.5 text-xs font-medium text-ink transition hover:border-brand hover:text-brand">筛选</button>
+        <button id="shop-filter-clear" type="button" class="rounded-full px-2 py-1.5 text-xs text-ink/50 transition hover:text-brand">重置</button>
+      </form>
+    </div>
+
+    <section id="panel-center" role="tabpanel" aria-labelledby="tab-center" class="pt-6">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p class="text-sm text-ink/60">这里汇总当前可领取的优惠券，点击「立即领取」即可收入囊中。</p>
+        <span id="template-count" class="text-xs text-ink/50" aria-live="polite"></span>
+      </div>
+      <div id="template-state">
+        <div id="template-loading" class="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-ink/15 bg-surface px-6 py-16 text-center">
+          <span class="h-5 w-5 animate-spin rounded-full border-2 border-brand border-t-transparent" aria-hidden="true"></span>
+          <span class="text-sm text-ink/60">正在加载优惠券…</span>
+        </div>
+        <div id="template-empty" hidden class="rounded-2xl border border-dashed border-ink/15 bg-surface px-6 py-16 text-center">
+          <div class="text-4xl" aria-hidden="true">🎫</div>
+          <h2 id="template-empty-title" class="mt-3 text-base font-semibold text-ink">暂时没有可领取的优惠券</h2>
+          <p id="template-empty-hint" class="mt-1 text-sm text-ink/60">新券正在路上，稍后再来看看吧。</p>
+          <button id="template-empty-clear" type="button" class="mt-4 hidden rounded-full border border-ink/15 px-4 py-1.5 text-sm font-medium text-ink transition hover:border-brand hover:text-brand">清空店铺筛选</button>
+        </div>
+        <div id="template-error" hidden class="rounded-2xl border border-dashed border-ink/15 bg-surface px-6 py-16 text-center">
+          <div class="text-4xl" aria-hidden="true">⚠️</div>
+          <h2 class="mt-3 text-base font-semibold text-ink">优惠券加载失败</h2>
+          <p id="template-error-message" class="mx-auto mt-1 max-w-md text-sm text-ink/60">请稍后重试。</p>
+          <button id="template-retry" type="button" class="mt-4 rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-brand/90">重新加载</button>
+        </div>
+      </div>
+      <div id="template-grid" hidden class="grid grid-cols-1 gap-4 md:grid-cols-2"></div>
+    </section>
+
+    <section id="panel-mine" role="tabpanel" aria-labelledby="tab-mine" class="pt-6" hidden>
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p class="text-sm text-ink/60">已领取的优惠券都在这里，状态会随核销进度更新。</p>
+        <span id="coupon-count" class="text-xs text-ink/50" aria-live="polite"></span>
+      </div>
+      <div id="coupon-state">
+        <div id="coupon-loading" class="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-ink/15 bg-surface px-6 py-16 text-center">
+          <span class="h-5 w-5 animate-spin rounded-full border-2 border-brand border-t-transparent" aria-hidden="true"></span>
+          <span class="text-sm text-ink/60">正在加载我的优惠券…</span>
+        </div>
+        <div id="coupon-empty" hidden class="rounded-2xl border border-dashed border-ink/15 bg-surface px-6 py-16 text-center">
+          <div class="text-4xl" aria-hidden="true">🎟️</div>
+          <h2 id="coupon-empty-title" class="mt-3 text-base font-semibold text-ink">还没有领取优惠券</h2>
+          <p id="coupon-empty-hint" class="mt-1 text-sm text-ink/60">去「领券中心」挑一张喜欢的优惠券，领取后就会出现在这里。</p>
+          <button id="coupon-empty-go" type="button" class="mt-4 rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-brand/90">去领券中心</button>
+        </div>
+        <div id="coupon-error" hidden class="rounded-2xl border border-dashed border-ink/15 bg-surface px-6 py-16 text-center">
+          <div class="text-4xl" aria-hidden="true">⚠️</div>
+          <h2 class="mt-3 text-base font-semibold text-ink">我的优惠券加载失败</h2>
+          <p id="coupon-error-message" class="mx-auto mt-1 max-w-md text-sm text-ink/60">请稍后重试。</p>
+          <button id="coupon-retry" type="button" class="mt-4 rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-brand/90">重新加载</button>
+        </div>
+      </div>
+      <div id="coupon-grid" hidden class="grid grid-cols-1 gap-4 md:grid-cols-2"></div>
+    </section>
+  </main>
+
+  <footer class="mx-auto w-full max-w-7xl px-4 pb-8 text-center text-xs text-ink/40 sm:px-6">Coupon Center · 用户领券中心</footer>
+
+  <div id="toast" role="status" aria-live="polite" class="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
+    <div id="toast-box" data-tone="info" hidden class="max-w-md rounded-full bg-ink px-4 py-2 text-sm font-medium text-white shadow-ticket"></div>
+  </div>
+
+  <script>
+  (function () {
+    "use strict";
+
+    const CLAIM_STATE_LABEL = {
+      AVAILABLE: "可领取",
+      UPCOMING: "即将开始",
+      SOLD_OUT: "已售罄",
+      LIMIT_REACHED: "已达限领",
+      ENDED: "已结束",
+      DISABLED: "已停用"
+    };
+
+    const COUPON_STATUS_LABEL = {
+      UNUSED: "可使用",
+      LOCKED: "已锁定",
+      USED: "已核销",
+      EXPIRED: "已过期"
+    };
+
+    const COUPON_STATUS_STYLE = {
+      UNUSED: "bg-brand text-white",
+      LOCKED: "bg-dealSoft text-deal",
+      USED: "bg-ink/5 text-ink/50",
+      EXPIRED: "bg-ink/5 text-ink/40"
+    };
+
+    const CLAIM_CODE_MESSAGE = {
+      0: "领取成功！优惠券已放入「我的优惠券」。",
+      1: "领取失败：未找到该优惠券模板，可能已下架。",
+      2: "领取失败：当前不在该券的有效期内。",
+      3: "领取失败：优惠券已售罄（已被领完）。",
+      4: "领取失败：您已达到该券的单人限领次数。"
+    };
+
+    const state = {
+      userId: "1",
+      returnUrl: "/",
+      shopNumber: "",
+      activeTab: "center",
+      templates: [],
+      coupons: [],
+      templatesLoaded: false,
+      couponsLoaded: false,
+      templateRequest: 0,
+      couponRequest: 0,
+      toastTimer: 0
+    };
+
+    function byId(id) {
+      return document.getElementById(id);
+    }
+
+    function el(tagName, className, text) {
+      const node = document.createElement(tagName);
+      if (className) node.className = className;
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    }
+
+    function readQueryParams() {
+      return new URLSearchParams(window.location.search);
+    }
+
+    function readUserId() {
+      const raw = readQueryParams().get("user_id");
+      if (raw && /^[1-9][0-9]*$/.test(raw)) return raw;
+      return "1";
+    }
+
+    function isHttpUrl(value) {
+      return typeof value === "string" && /^https?:\/\//.test(value.trim());
+    }
+
+    function readQueryReturnUrl() {
+      const raw = readQueryParams().get("return_url");
+      if (isHttpUrl(raw)) return raw.trim();
+      return null;
+    }
+
+    async function resolveReturnUrl() {
+      const fromQuery = readQueryReturnUrl();
+      if (fromQuery) return fromQuery;
+      try {
+        const response = await fetch("/api/v1/center/config", { headers: { Accept: "application/json" } });
+        if (response.ok) {
+          const data = await response.json();
+          if (data && isHttpUrl(data.shop_public_url)) return data.shop_public_url.trim();
+        }
+      } catch (error) {
+        // 配置读取失败时使用默认返回地址
+      }
+      return "/";
+    }
+
+    function applyReturnUrl() {
+      byId("back-to-shop").href = state.returnUrl;
+      const links = document.querySelectorAll("[data-use-link]");
+      for (const link of links) link.href = state.returnUrl;
+    }
+
+    function showToast(message, tone) {
+      const box = byId("toast-box");
+      box.textContent = message;
+      box.dataset.tone = tone || "info";
+      box.hidden = false;
+      if (state.toastTimer) window.clearTimeout(state.toastTimer);
+      state.toastTimer = window.setTimeout(function () { box.hidden = true; }, 3600);
+    }
+
+    async function requestJson(url, options) {
+      let response;
+      try {
+        response = await fetch(url, options || {});
+      } catch (error) {
+        throw new Error("网络连接失败，请检查网络后重试。");
+      }
+      let data = null;
+      try { data = await response.json(); } catch (error) { data = null; }
+      if (!response.ok) {
+        let detail = "";
+        if (data && typeof data.detail === "string") detail = data.detail;
+        else if (data && data.detail && typeof data.detail.message === "string") detail = data.detail.message;
+        else if (data && Array.isArray(data.detail) && data.detail.length) detail = "请求参数有误，请检查后重试。";
+        throw new Error(detail || ("请求失败（HTTP " + response.status + "）"));
+      }
+      return data;
+    }
+
+    function toList(data) {
+      if (Array.isArray(data)) return data;
+      if (data && Array.isArray(data.items)) return data.items;
+      if (data && Array.isArray(data.data)) return data.data;
+      return [];
+    }
+
+    function formatDecimal(value) {
+      const num = Number(value);
+      if (!Number.isFinite(num)) return value === null || value === undefined ? "—" : String(value);
+      if (num === 0) return "0";
+      return num.toFixed(2).replace(/\.?0+$/, "");
+    }
+
+    function pad2(value) {
+      return String(value).padStart(2, "0");
+    }
+
+    function formatDateTime(value) {
+      if (!value) return "—";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return String(value).replace("T", " ").slice(0, 16);
+      return date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" + pad2(date.getDate()) + " " + pad2(date.getHours()) + ":" + pad2(date.getMinutes());
+    }
+
+    function couponTypeLabel(type) {
+      if (type === 1) return "立减券";
+      if (type === 2) return "满减券";
+      if (type === 3) return "折扣券";
+      return "优惠券";
+    }
+
+    function thresholdText(value) {
+      const num = Number(value);
+      if (!Number.isFinite(num) || num <= 0) return "无门槛";
+      return "满¥" + formatDecimal(value) + "可用";
+    }
+
+    function fillFace(face, coupon) {
+      const type = Number(coupon.coupon_type);
+      const decoration = el("span", "pointer-events-none absolute -right-4 -top-6 h-20 w-20 rounded-full bg-white/10", "");
+      decoration.setAttribute("aria-hidden", "true");
+      face.appendChild(decoration);
+      face.appendChild(el("span", "relative rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-medium text-white/90", couponTypeLabel(type)));
+
+      const valueLine = el("div", "relative mt-2 flex items-baseline justify-center gap-0.5");
+      if (type === 3 && coupon.discount_rate !== null && coupon.discount_rate !== undefined && coupon.discount_rate !== "") {
+        const rate = Number(coupon.discount_rate);
+        if (Number.isFinite(rate)) {
+          const zhe = rate > 1 ? rate : rate * 10;
+          valueLine.appendChild(el("span", "text-4xl font-bold leading-none tracking-tight", formatDecimal(zhe)));
+          valueLine.appendChild(el("span", "text-lg font-bold", "折"));
+        } else {
+          valueLine.appendChild(el("span", "text-3xl font-bold leading-none", "折扣券"));
+        }
+      } else {
+        valueLine.appendChild(el("span", "text-xl font-bold", "¥"));
+        valueLine.appendChild(el("span", "text-4xl font-bold leading-none tracking-tight", formatDecimal(coupon.discount_amount)));
+      }
+      face.appendChild(valueLine);
+      face.appendChild(el("span", "relative mt-1 text-[11px] font-medium text-white/85", thresholdText(coupon.threshold_amount)));
+      return face;
+    }
+
+    function buildTemplateCard(template) {
+      const type = Number(template.coupon_type);
+      const claimState = String(template.claim_state || "DISABLED");
+      const available = claimState === "AVAILABLE";
+
+      const card = document.createElement("article");
+      card.className = "ticket-card relative flex overflow-hidden rounded-2xl border border-ink/10 bg-canvas transition duration-200 hover:-translate-y-0.5 hover:shadow-ticket";
+      card.dataset.templateId = String(template.template_id);
+
+      const face = document.createElement("div");
+      face.className = "ticket-face relative flex shrink-0 flex-col items-center justify-center px-3 py-4 text-center text-white";
+      face.dataset.tone = type === 3 ? "brand" : "deal";
+      fillFace(face, template);
+
+      const body = el("div", "flex min-w-0 flex-1 flex-col gap-2 p-4 sm:p-5");
+      const heading = el("div", "flex items-start justify-between gap-2");
+      heading.appendChild(el("h3", "min-w-0 text-base font-semibold leading-snug text-ink", template.name || "未命名优惠券"));
+      heading.appendChild(el("span", "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold " + (available ? "bg-brand/10 text-brand" : "bg-ink/5 text-ink/50"), CLAIM_STATE_LABEL[claimState] || "不可领取"));
+      body.appendChild(heading);
+
+      const meta = el("div", "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/55");
+      meta.appendChild(el("span", "", "店铺 " + (template.shop_number || "—")));
+      meta.appendChild(el("span", "", "有效期 " + formatDateTime(template.valid_start_time) + " 至 " + formatDateTime(template.valid_end_time)));
+      body.appendChild(meta);
+
+      const totalStock = Math.max(0, Number(template.total_stock) || 0);
+      const remainingStock = Math.max(0, Math.min(totalStock, Number(template.remaining_stock) || 0));
+      const percent = totalStock > 0 ? Math.round((remainingStock / totalStock) * 100) : 0;
+
+      const stockBox = el("div", "mt-1 space-y-1.5");
+      const stockLine = el("div", "flex items-center justify-between text-xs");
+      stockLine.appendChild(el("span", "text-ink/55", "剩余库存"));
+      stockLine.appendChild(el("span", "font-medium text-ink", "剩余 " + remainingStock + " 张 / 共 " + totalStock + " 张"));
+      stockBox.appendChild(stockLine);
+
+      const bar = el("div", "h-2 w-full overflow-hidden rounded-full bg-ink/10");
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-label", "剩余库存进度");
+      bar.setAttribute("aria-valuemin", "0");
+      bar.setAttribute("aria-valuemax", String(totalStock));
+      bar.setAttribute("aria-valuenow", String(remainingStock));
+      const fill = el("div", "h-full rounded-full transition-all duration-300 " + (percent <= 20 ? "bg-deal" : "bg-brand"));
+      fill.style.width = percent + "%";
+      bar.appendChild(fill);
+      stockBox.appendChild(bar);
+
+      const limits = el("div", "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/55");
+      limits.appendChild(el("span", "", "每人限领 " + (template.limit_per_user ?? 0) + " 张"));
+      limits.appendChild(el("span", "", "已领 " + (template.claimed_count ?? 0) + " 次"));
+      stockBox.appendChild(limits);
+      body.appendChild(stockBox);
+
+      const actionRow = el("div", "mt-auto flex items-end justify-between gap-3 pt-1");
+      const feedback = el("p", "min-h-4 flex-1 text-xs text-ink/55");
+      feedback.setAttribute("role", "status");
+      const button = el("button", "shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition " + (available ? "bg-brand text-white hover:bg-brand/90" : "cursor-not-allowed bg-ink/5 text-ink/40"), available ? "立即领取" : (CLAIM_STATE_LABEL[claimState] || "不可领取"));
+      button.type = "button";
+      button.disabled = !available;
+      if (available) {
+        button.addEventListener("click", function () { claimCoupon(template, button, feedback); });
+      }
+      actionRow.appendChild(feedback);
+      actionRow.appendChild(button);
+      body.appendChild(actionRow);
+
+      card.appendChild(face);
+      card.appendChild(body);
+      return card;
+    }
+
+    function buildCouponCard(coupon) {
+      const type = Number(coupon.coupon_type);
+      const status = String(coupon.status || "");
+      const usable = status === "UNUSED";
+
+      const card = document.createElement("article");
+      card.className = "ticket-card relative flex overflow-hidden rounded-2xl border border-ink/10 bg-canvas transition" + (usable ? "" : " opacity-80");
+      card.dataset.couponId = String(coupon.coupon_id);
+
+      const face = document.createElement("div");
+      face.className = "ticket-face relative flex shrink-0 flex-col items-center justify-center px-3 py-4 text-center text-white";
+      face.dataset.tone = type === 3 ? "brand" : "deal";
+      fillFace(face, coupon);
+
+      const body = el("div", "flex min-w-0 flex-1 flex-col gap-2 p-4 sm:p-5");
+      const heading = el("div", "flex items-start justify-between gap-2");
+      heading.appendChild(el("h3", "min-w-0 text-base font-semibold leading-snug text-ink", coupon.name || "未命名优惠券"));
+      heading.appendChild(el("span", "shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold " + (COUPON_STATUS_STYLE[status] || "bg-ink/5 text-ink/50"), COUPON_STATUS_LABEL[status] || "未知状态"));
+      body.appendChild(heading);
+
+      const meta = el("div", "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/55");
+      meta.appendChild(el("span", "", "店铺 " + (coupon.shop_number || "—")));
+      meta.appendChild(el("span", "", "有效期 " + formatDateTime(coupon.valid_start_time) + " 至 " + formatDateTime(coupon.valid_end_time)));
+      body.appendChild(meta);
+
+      const details = el("div", "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/55");
+      details.appendChild(el("span", "", "领取于 " + formatDateTime(coupon.claimed_at)));
+      if (coupon.order_id) details.appendChild(el("span", "", "订单 " + coupon.order_id));
+      body.appendChild(details);
+
+      const footer = el("div", "mt-auto flex items-end justify-between gap-3 pt-1");
+      const note = el("p", "flex-1 text-xs text-ink/45", usable ? "可在结算时选择使用" : "该券当前不可使用");
+      footer.appendChild(note);
+      if (usable) {
+        const link = el("a", "inline-flex shrink-0 items-center gap-1 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand/90", "去商城使用 →");
+        link.href = state.returnUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.setAttribute("data-use-link", "true");
+        footer.appendChild(link);
+      }
+      body.appendChild(footer);
+
+      card.appendChild(face);
+      card.appendChild(body);
+      return card;
+    }
+
+    function setView(prefix, view) {
+      ["loading", "empty", "error"].forEach(function (name) {
+        byId(prefix + "-" + name).hidden = name !== view;
+      });
+      byId(prefix + "-grid").hidden = view !== "grid";
+    }
+
+    function renderTemplates(list) {
+      const grid = byId("template-grid");
+      grid.replaceChildren();
+      const availableCount = list.filter(function (item) { return String(item.claim_state) === "AVAILABLE"; }).length;
+      byId("template-count").textContent = list.length ? "共 " + list.length + " 张 · 可领 " + availableCount + " 张" : "";
+      if (!list.length) {
+        byId("template-empty-title").textContent = state.shopNumber ? "该店铺暂无可领取的优惠券" : "暂时没有可领取的优惠券";
+        byId("template-empty-hint").textContent = state.shopNumber ? "请确认店铺号是否正确，或清空筛选查看全部优惠券。" : "新券正在路上，稍后再来看看吧。";
+        byId("template-empty-clear").hidden = !state.shopNumber;
+        setView("template", "empty");
+        return;
+      }
+      for (const template of list) grid.appendChild(buildTemplateCard(template));
+      setView("template", "grid");
+    }
+
+    function renderCoupons(list) {
+      const grid = byId("coupon-grid");
+      grid.replaceChildren();
+      byId("coupon-count").textContent = list.length ? "共 " + list.length + " 张优惠券" : "";
+      if (!list.length) {
+        byId("coupon-empty-title").textContent = state.shopNumber ? "该店铺下暂无已领优惠券" : "还没有领取优惠券";
+        byId("coupon-empty-hint").textContent = state.shopNumber ? "可更换店铺号筛选，或去「领券中心」领取新的优惠券。" : "去「领券中心」挑一张喜欢的优惠券，领取后就会出现在这里。";
+        setView("coupon", "empty");
+        return;
+      }
+      for (const coupon of list) grid.appendChild(buildCouponCard(coupon));
+      setView("coupon", "grid");
+    }
+
+    function buildTemplateUrl() {
+      const params = new URLSearchParams();
+      params.set("active_only", "true");
+      if (state.shopNumber) params.set("shop_number", state.shopNumber);
+      params.set("user_id", state.userId);
+      return "/api/v1/templates?" + params.toString();
+    }
+
+    function buildCouponsUrl() {
+      let url = "/api/v1/users/" + encodeURIComponent(state.userId) + "/coupons";
+      if (state.shopNumber) url += "?shop_number=" + encodeURIComponent(state.shopNumber);
+      return url;
+    }
+
+    async function loadTemplates(options) {
+      const opts = options || {};
+      const requestId = ++state.templateRequest;
+      if (!opts.silent) {
+        byId("template-count").textContent = "";
+        setView("template", "loading");
+      }
+      try {
+        const data = await requestJson(buildTemplateUrl(), { headers: { Accept: "application/json" } });
+        if (requestId !== state.templateRequest) return;
+        const list = toList(data).filter(function (item) { return item && typeof item === "object"; });
+        state.templates = list;
+        state.templatesLoaded = true;
+        renderTemplates(list);
+      } catch (error) {
+        if (requestId !== state.templateRequest) return;
+        state.templatesLoaded = false;
+        if (opts.silent) {
+          showToast("刷新优惠券列表失败，请稍后重试。", "error");
+          return;
+        }
+        byId("template-error-message").textContent = (error && error.message) ? error.message : "请稍后重试。";
+        setView("template", "error");
+      }
+    }
+
+    async function loadCoupons(options) {
+      const opts = options || {};
+      const requestId = ++state.couponRequest;
+      if (!opts.silent) {
+        byId("coupon-count").textContent = "";
+        setView("coupon", "loading");
+      }
+      try {
+        const data = await requestJson(buildCouponsUrl(), { headers: { Accept: "application/json" } });
+        if (requestId !== state.couponRequest) return;
+        const list = toList(data).filter(function (item) { return item && typeof item === "object"; });
+        state.coupons = list;
+        state.couponsLoaded = true;
+        renderCoupons(list);
+      } catch (error) {
+        if (requestId !== state.couponRequest) return;
+        state.couponsLoaded = false;
+        if (opts.silent) {
+          showToast("刷新我的优惠券失败，请稍后重试。", "error");
+          return;
+        }
+        byId("coupon-error-message").textContent = (error && error.message) ? error.message : "请稍后重试。";
+        setView("coupon", "error");
+      }
+    }
+
+    async function claimCoupon(template, button, feedback) {
+      if (button.disabled) return;
+      const templateId = String(template.template_id);
+      const originalLabel = button.textContent;
+      button.disabled = true;
+      button.textContent = "领取中…";
+      feedback.textContent = "";
+      feedback.className = "min-h-4 flex-1 text-xs text-ink/55";
+      try {
+        const result = await requestJson("/api/v1/coupons/claim", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ user_id: String(state.userId), template_id: templateId })
+        });
+        const code = Number(result && result.code);
+        if (code === 0) {
+          const message = CLAIM_CODE_MESSAGE[0];
+          feedback.textContent = message;
+          feedback.className = "min-h-4 flex-1 text-xs font-medium text-brand";
+          showToast(message, "success");
+          if (result && result.remaining_stock !== null && result.remaining_stock !== undefined) {
+            const nextStock = Number(result.remaining_stock);
+            if (Number.isFinite(nextStock)) {
+              for (const item of state.templates) {
+                if (String(item.template_id) === templateId) item.remaining_stock = nextStock;
+              }
+            }
+          }
+          await loadTemplates({ silent: true });
+          window.setTimeout(function () { loadCoupons({ silent: true }); }, 500);
+          window.setTimeout(function () { loadCoupons({ silent: true }); }, 1500);
+          return;
+        }
+        const message = CLAIM_CODE_MESSAGE[code] || "领取失败：未知错误，请稍后重试。";
+        feedback.textContent = message;
+        feedback.className = "min-h-4 flex-1 text-xs font-medium text-deal";
+        showToast(message, "error");
+        button.disabled = false;
+        button.textContent = originalLabel;
+      } catch (error) {
+        const message = "领取失败：" + ((error && error.message) ? error.message : "网络异常，请稍后重试。");
+        feedback.textContent = message;
+        feedback.className = "min-h-4 flex-1 text-xs font-medium text-deal";
+        showToast(message, "error");
+        button.disabled = false;
+        button.textContent = originalLabel;
+      }
+    }
+
+    function setActiveTab(tab) {
+      const center = tab === "center";
+      state.activeTab = center ? "center" : "mine";
+      byId("tab-center").setAttribute("aria-selected", center ? "true" : "false");
+      byId("tab-mine").setAttribute("aria-selected", center ? "false" : "true");
+      byId("tab-center").tabIndex = center ? 0 : -1;
+      byId("tab-mine").tabIndex = center ? -1 : 0;
+      byId("panel-center").hidden = !center;
+      byId("panel-mine").hidden = center;
+      if (center && !state.templatesLoaded) loadTemplates();
+      if (!center && !state.couponsLoaded) loadCoupons();
+    }
+
+    function applyShopFilter() {
+      const input = byId("shop-filter-input");
+      const value = input.value.trim();
+      if (value !== "" && !/^[1-9][0-9]*$/.test(value)) {
+        showToast("店铺号需为正整数，请重新输入。", "error");
+        input.focus();
+        return;
+      }
+      state.shopNumber = value;
+      state.templatesLoaded = false;
+      state.couponsLoaded = false;
+      loadTemplates();
+      loadCoupons();
+    }
+
+    function clearShopFilter() {
+      byId("shop-filter-input").value = "";
+      state.shopNumber = "";
+      state.templatesLoaded = false;
+      state.couponsLoaded = false;
+      loadTemplates();
+      loadCoupons();
+    }
+
+    function switchUser(rawValue) {
+      const value = String(rawValue).trim();
+      if (!/^[1-9][0-9]*$/.test(value)) {
+        showToast("用户 ID 需为正整数，例如 10001。", "error");
+        byId("user-id-input").focus();
+        return;
+      }
+      if (value === state.userId) {
+        showToast("当前已是用户 " + value + "。", "info");
+        return;
+      }
+      state.userId = value;
+      byId("user-id-input").value = value;
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("user_id", value);
+        window.history.replaceState(null, "", url.toString());
+      } catch (error) {
+        // 地址栏不可写时不影响当前页面状态
+      }
+      state.templatesLoaded = false;
+      state.couponsLoaded = false;
+      showToast("已切换至用户 " + value + "。", "info");
+      loadTemplates();
+      loadCoupons();
+    }
+
+    function bindEvents() {
+      byId("tab-center").addEventListener("click", function () { setActiveTab("center"); });
+      byId("tab-mine").addEventListener("click", function () { setActiveTab("mine"); });
+      byId("tab-center").addEventListener("keydown", function (event) {
+        if (event.key === "ArrowRight") {
+          event.preventDefault();
+          setActiveTab("mine");
+          byId("tab-mine").focus();
+        }
+      });
+      byId("tab-mine").addEventListener("keydown", function (event) {
+        if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          setActiveTab("center");
+          byId("tab-center").focus();
+        }
+      });
+      byId("user-switch-form").addEventListener("submit", function (event) {
+        event.preventDefault();
+        switchUser(byId("user-id-input").value);
+      });
+      byId("shop-filter-form").addEventListener("submit", function (event) {
+        event.preventDefault();
+        applyShopFilter();
+      });
+      byId("shop-filter-clear").addEventListener("click", clearShopFilter);
+      byId("template-retry").addEventListener("click", function () { loadTemplates(); });
+      byId("coupon-retry").addEventListener("click", function () { loadCoupons(); });
+      byId("template-empty-clear").addEventListener("click", clearShopFilter);
+      byId("coupon-empty-go").addEventListener("click", function () {
+        setActiveTab("center");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+
+    async function init() {
+      state.userId = readUserId();
+      byId("user-id-input").value = state.userId;
+      state.returnUrl = readQueryReturnUrl() || "/";
+      applyReturnUrl();
+      bindEvents();
+      setActiveTab("center");
+      loadCoupons();
+      const resolved = await resolveReturnUrl();
+      if (resolved && resolved !== state.returnUrl) {
+        state.returnUrl = resolved;
+        applyReturnUrl();
+      }
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init);
+    } else {
+      init();
+    }
+  })();
+  </script>
+</body>
+</html>

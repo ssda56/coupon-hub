@@ -31,3 +31,34 @@ def test_settings_reject_topology_changes(overrides: dict[str, object]) -> None:
 def test_mysql_url_rejects_unrelated_schema() -> None:
     with pytest.raises(ValueError, match="only coupon_db_0 and coupon_db_1"):
         Settings().build_mysql_url("rag_hub_docs")
+
+
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_shop_public_url_empty_values_normalize_to_none(value: str | None) -> None:
+    assert Settings(shop_public_url=value).shop_public_url is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("  http://127.0.0.1:8002///  ", "http://127.0.0.1:8002"),
+        ("https://shop.example.com/", "https://shop.example.com"),
+    ],
+)
+def test_shop_public_url_is_normalized(value: str, expected: str) -> None:
+    assert Settings(shop_public_url=value).shop_public_url == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "ftp://shop.example.com",
+        "shop.example.com",
+        "http://",
+        "https://shop.example.com\n",
+        "http://127.0.0.1:8002\x00",
+    ],
+)
+def test_shop_public_url_rejects_invalid_schemes_and_control_characters(value: str) -> None:
+    with pytest.raises(ValidationError):
+        Settings(shop_public_url=value)

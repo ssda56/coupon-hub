@@ -3,6 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Self
+from urllib.parse import urlsplit
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -26,6 +27,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     app_host: str = "127.0.0.1"
     app_port: int = 8001
+    shop_public_url: str | None = None
 
     # Cloud MySQL 8.4 LTS (split fields so special characters in password stay safe)
     db_host: str = "127.0.0.1"
@@ -79,6 +81,26 @@ class Settings(BaseSettings):
         if value <= 0:
             raise ValueError("Excel limits must be positive")
         return value
+
+    @field_validator("shop_public_url", mode="before")
+    @classmethod
+    def validate_shop_public_url(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("shop_public_url must be a string")
+        if any(ord(char) < 32 or ord(char) == 127 for char in value):
+            raise ValueError("shop_public_url must not contain control characters")
+        normalized = value.strip()
+        if not normalized:
+            return None
+        try:
+            parsed = urlsplit(normalized)
+        except ValueError as exc:
+            raise ValueError("shop_public_url is not a valid URL") from exc
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("shop_public_url must use http:// or https://")
+        return normalized.rstrip("/")
 
     @model_validator(mode="after")
     def validate_fixed_topology(self) -> Self:

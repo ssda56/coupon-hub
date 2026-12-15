@@ -3,7 +3,7 @@
 from datetime import datetime
 from decimal import Decimal
 from enum import IntEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -120,3 +120,52 @@ class CouponActionResponse(BaseModel):
     coupon_id: str
     order_id: str
     status: str
+
+
+class CenterConfigResponse(BaseModel):
+    shop_public_url: str | None
+
+
+ClaimState = Literal[
+    "AVAILABLE",
+    "UPCOMING",
+    "SOLD_OUT",
+    "LIMIT_REACHED",
+    "ENDED",
+    "DISABLED",
+]
+UserCouponStatus = Literal["UNUSED", "USED", "EXPIRED", "LOCKED"]
+
+
+class TemplateSummaryResponse(BaseModel):
+    template_id: str
+    shop_number: str
+    name: str
+    coupon_type: CouponType
+    threshold_amount: Decimal
+    discount_amount: Decimal
+    discount_rate: Decimal | None
+    total_stock: int
+    remaining_stock: int
+    limit_per_user: int
+    claimed_count: int
+    valid_start_time: datetime
+    valid_end_time: datetime
+    status: int
+    claim_state: ClaimState
+
+
+class UserCouponItemResponse(BaseModel):
+    coupon_id: str
+    template_id: str
+    shop_number: str
+    order_id: str
+    name: str
+    coupon_type: CouponType
+    threshold_amount: Decimal
+    discount_amount: Decimal
+    discount_rate: Decimal | None
+    status: UserCouponStatus
+    valid_start_time: datetime
+    valid_end_time: datetime
+    claimed_at: datetime

@@ -1,6 +1,6 @@
 """TCC-style coupon redemption state machine."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -15,11 +15,14 @@ from app.domain.schemas import (
     CouponPreviewItem,
     CouponPreviewRequest,
     CouponPreviewResponse,
+    UserCouponItemResponse,
+    UserCouponStatus,
 )
 from app.services.template_service import TemplateRule, TemplateService
 
 logger = get_logger(__name__)
 CENT = Decimal("0.01")
+MYSQL_TZ = timezone(timedelta(hours=8))
 
 
 class CouponConflictError(RuntimeError):
@@ -77,6 +80,66 @@ class RedemptionService:
             best_coupon_id=best.coupon_id if best else None,
             payable_amount=best.payable_amount if best else order_amount,
         )
+
+    async def list_user_coupons(
+        self, user_id: int, shop_number: int | None = None
+    ) -> list[UserCouponItemResponse]:
+        """List one user's coupons from a single shard with template rules attached."""
+        target = self._router.route("t_user_coupon", user_id)
+        filters = ["`user_id` = :user_id"]
+        params: dict[str, Any] = {"user_id": user_id}
+        if shop_number is not None:
+            filters.append("`shop_number` = :shop_number")
+            params["shop_number"] = shop_number
+        async with self._router.session(target.db_idx) as session:
+            result = await session.execute(
+                text(
+                    f"SELECT `id`, `template_id`, `shop_number`, `status`, `order_id`, "
+                    "`claimed_at` "
+                    f"FROM `{target.table_name}` WHERE {' AND '.join(filters)} ORDER BY `id` DESC"
+                ),
+                params,
+            )
+            rows = result.mappings().all()
+
+        now_ts = int(datetime.now(tz=UTC).timestamp())
+        status_labels: dict[int, UserCouponStatus] = {
+            0: "UNUSED",
+            1: "USED",
+            2: "EXPIRED",
+            3: "LOCKED",
+        }
+        coupons: list[UserCouponItemResponse] = []
+        for row in rows:
+            rule = await self._templates.get_rule(int(row["template_id"]), int(row["shop_number"]))
+            if rule is None:
+                logger.warning(
+                    "user_coupon_template_missing",
+                    coupon_id=int(row["id"]),
+                    template_id=int(row["template_id"]),
+                )
+                continue
+            status = status_labels[int(row["status"])]
+            if int(row["status"]) == 0 and now_ts > rule.valid_end_ts:
+                status = "EXPIRED"
+            coupons.append(
+                UserCouponItemResponse(
+                    coupon_id=str(row["id"]),
+                    template_id=str(row["template_id"]),
+                    shop_number=str(row["shop_number"]),
+                    order_id=str(row["order_id"]) if row["order_id"] is not None else "",
+                    name=rule.name,
+                    coupon_type=rule.coupon_type,
+                    threshold_amount=rule.threshold_amount,
+                    discount_amount=rule.discount_amount,
+                    discount_rate=rule.discount_rate,
+                    status=status,
+                    valid_start_time=datetime.fromtimestamp(rule.valid_start_ts, tz=UTC),
+                    valid_end_time=datetime.fromtimestamp(rule.valid_end_ts, tz=UTC),
+                    claimed_at=_mysql_datetime_with_tz(row["claimed_at"]),
+                )
+            )
+        return coupons
 
     async def lock(self, req: CouponLockRequest) -> CouponActionResponse:
         user_id = int(req.user_id)
@@ -225,6 +288,12 @@ def _money(value: Decimal) -> Decimal:
 
 def _optional_int(value: Any) -> int | None:
     return int(value) if value is not None else None
+
+
+def _mysql_datetime_with_tz(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=MYSQL_TZ)
+    return value.astimezone(MYSQL_TZ)
 
 
 def _action_response(

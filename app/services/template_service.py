@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import text
 
@@ -13,9 +15,11 @@ from app.core.redis_client import RedisManager
 from app.core.sharding import ShardingRouter
 from app.core.snowflake import SnowflakeGenerator
 from app.domain.schemas import (
+    ClaimState,
     CouponType,
     TemplateCreateRequest,
     TemplateCreateResponse,
+    TemplateSummaryResponse,
     ValidationStepResult,
 )
 from app.domain.validation_chain import TemplateValidationChain
@@ -41,6 +45,7 @@ class TemplateRule:
     valid_end_ts: int
     limit_per_user: int
     status: int
+    name: str = ""
 
 
 class TemplateWarmupError(RuntimeError):
@@ -186,6 +191,114 @@ class TemplateService:
         except Exception as exc:
             raise TemplateWarmupError(f"failed to warm template {template_id} in Redis") from exc
 
+    async def list_templates(
+        self,
+        shop_number: int | None = None,
+        user_id: int | None = None,
+        active_only: bool = True,
+    ) -> list[TemplateSummaryResponse]:
+        """List template summaries with live Redis stock and per-user claim counts."""
+        targets = (
+            [self._router.route("t_coupon_template", shop_number)]
+            if shop_number is not None
+            else self._router.all_targets("t_coupon_template")
+        )
+        row_groups = await asyncio.gather(
+            *(self._fetch_template_rows(target, shop_number, active_only) for target in targets)
+        )
+        rows = [dict(row) for group in row_groups for row in group]
+        if not rows:
+            return []
+
+        stock_values: list[str | None] = [None] * len(rows)
+        try:
+            stock_keys = [f"coupon:tpl:stock:{row_id}" for row in rows for row_id in [row["id"]]]
+            stock_values = await self._redis.client.mget(stock_keys)
+        except Exception:
+            logger.exception("template_stock_cache_read_failed")
+
+        claimed_values: list[str | None] = [None] * len(rows)
+        if user_id is not None:
+            try:
+                pipeline = self._redis.client.pipeline(transaction=False)
+                for row in rows:
+                    row_id = row["id"]
+                    pipeline.hget(f"coupon:tpl:users:{row_id}", str(user_id))
+                claimed_values = await pipeline.execute()
+            except Exception:
+                logger.exception("template_claimed_count_cache_read_failed", user_id=user_id)
+
+        now_ts = int(time.time())
+        summaries: list[TemplateSummaryResponse] = []
+        for index, row in enumerate(rows):
+            total_stock = int(row["stock"])
+            remaining_stock = _redis_int(stock_values[index], total_stock)
+            claimed_count = _redis_int(claimed_values[index], 0)
+            valid_start_ts = _mysql_datetime_to_unix(row["valid_start_time"])
+            valid_end_ts = _mysql_datetime_to_unix(row["valid_end_time"])
+            summaries.append(
+                TemplateSummaryResponse(
+                    template_id=str(row["id"]),
+                    shop_number=str(row["shop_number"]),
+                    name=str(row["name"]),
+                    coupon_type=CouponType(int(row["coupon_type"])),
+                    threshold_amount=Decimal(row["threshold_amount"]),
+                    discount_amount=Decimal(row["discount_amount"]),
+                    discount_rate=(
+                        Decimal(row["discount_rate"]) if row["discount_rate"] is not None else None
+                    ),
+                    total_stock=total_stock,
+                    remaining_stock=remaining_stock,
+                    limit_per_user=int(row["limit_per_user"]),
+                    claimed_count=claimed_count,
+                    valid_start_time=_mysql_datetime_with_tz(row["valid_start_time"]),
+                    valid_end_time=_mysql_datetime_with_tz(row["valid_end_time"]),
+                    status=int(row["status"]),
+                    claim_state=_claim_state(
+                        status=int(row["status"]),
+                        valid_start_ts=valid_start_ts,
+                        valid_end_ts=valid_end_ts,
+                        remaining_stock=remaining_stock,
+                        claimed_count=claimed_count,
+                        limit_per_user=int(row["limit_per_user"]),
+                        now_ts=now_ts,
+                    ),
+                )
+            )
+        state_rank = {
+            "AVAILABLE": 0,
+            "UPCOMING": 1,
+            "LIMIT_REACHED": 2,
+            "SOLD_OUT": 3,
+            "ENDED": 4,
+            "DISABLED": 5,
+        }
+        return sorted(
+            summaries,
+            key=lambda item: (state_rank[item.claim_state], -int(item.template_id)),
+        )
+
+    async def _fetch_template_rows(
+        self, target: Any, shop_number: int | None, active_only: bool
+    ) -> list[dict[str, Any]]:
+        filters = ["`status` = 1"] if active_only else []
+        params: dict[str, Any] = {}
+        if shop_number is not None:
+            filters.append("`shop_number` = :shop_number")
+            params["shop_number"] = shop_number
+        where_clause = f" WHERE {' AND '.join(filters)}" if filters else ""
+        async with self._router.session(target.db_idx) as session:
+            result = await session.execute(
+                text(
+                    f"SELECT `id`, `name`, `shop_number`, `coupon_type`, `threshold_amount`, "
+                    f"`discount_amount`, `discount_rate`, `stock`, `limit_per_user`, "
+                    f"`valid_start_time`, `valid_end_time`, `status` "
+                    f"FROM `{target.table_name}`{where_clause} ORDER BY `id` DESC"
+                ),
+                params,
+            )
+            return [dict(row) for row in result.mappings().all()]
+
     async def get_rule(self, template_id: int, shop_number: int) -> TemplateRule | None:
         """Read rules from Redis, falling back to exactly one template shard on a miss."""
         meta_key = f"coupon:tpl:meta:{template_id}"
@@ -201,9 +314,15 @@ class TemplateService:
                 "valid_end_ts",
                 "limit_per_user",
                 "status",
+                "name",
             ],
         )  # type: ignore[misc]
-        if cached and cached[0] is not None and int(cached[0]) == shop_number:
+        if (
+            cached
+            and cached[0] is not None
+            and int(cached[0]) == shop_number
+            and cached[9] is not None
+        ):
             try:
                 rule = TemplateRule(
                     template_id=template_id,
@@ -216,6 +335,7 @@ class TemplateService:
                     valid_end_ts=int(cached[6]),
                     limit_per_user=int(cached[7]),
                     status=int(cached[8]),
+                    name=str(cached[9] or ""),
                 )
                 return rule
             except (ArithmeticError, TypeError, ValueError):
@@ -225,7 +345,7 @@ class TemplateService:
         async with self._router.session(target.db_idx) as session:
             result = await session.execute(
                 text(
-                    f"SELECT `id`, `shop_number`, `coupon_type`, `threshold_amount`, "
+                    f"SELECT `id`, `name`, `shop_number`, `coupon_type`, `threshold_amount`, "
                     f"`discount_amount`, `discount_rate`, `valid_start_time`, `valid_end_time`, "
                     "`limit_per_user`, "
                     "`status` "
@@ -249,6 +369,7 @@ class TemplateService:
             valid_end_ts=_mysql_datetime_to_unix(row["valid_end_time"]),
             limit_per_user=int(row["limit_per_user"]),
             status=int(row["status"]),
+            name=str(row["name"]),
         )
         await self._cache_rule(rule)
         return rule
@@ -273,6 +394,7 @@ class TemplateService:
                     "valid_end_ts": str(rule.valid_end_ts),
                     "limit_per_user": str(rule.limit_per_user),
                     "status": str(rule.status),
+                    "name": rule.name,
                 },
             )
             pipeline.expire(meta_key, ttl_seconds)
@@ -297,3 +419,41 @@ def _mysql_datetime_to_unix(value: datetime) -> int:
     if value.tzinfo is None:
         value = value.replace(tzinfo=MYSQL_TZ)
     return int(value.astimezone(UTC).timestamp())
+
+
+def _mysql_datetime_with_tz(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=MYSQL_TZ)
+    return value.astimezone(MYSQL_TZ)
+
+
+def _redis_int(value: str | None, fallback: int) -> int:
+    if value is None:
+        return fallback
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return fallback
+
+
+def _claim_state(
+    *,
+    status: int,
+    valid_start_ts: int,
+    valid_end_ts: int,
+    remaining_stock: int,
+    claimed_count: int,
+    limit_per_user: int,
+    now_ts: int,
+) -> ClaimState:
+    if status != 1:
+        return "DISABLED"
+    if now_ts > valid_end_ts:
+        return "ENDED"
+    if now_ts < valid_start_ts:
+        return "UPCOMING"
+    if remaining_stock <= 0:
+        return "SOLD_OUT"
+    if claimed_count >= limit_per_user:
+        return "LIMIT_REACHED"
+    return "AVAILABLE"

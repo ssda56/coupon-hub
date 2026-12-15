@@ -5,13 +5,14 @@ from pathlib import Path
 from typing import Annotated, Any
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi import Path as ApiPath
 from sqlalchemy import text
 
 from app.core.idempotent import IdempotencyConflictError
 from app.domain.schemas import (
     BatchPushTaskStatus,
+    CenterConfigResponse,
     ClaimCouponRequest,
     ClaimCouponResponse,
     CouponActionRequest,
@@ -21,6 +22,8 @@ from app.domain.schemas import (
     CouponPreviewResponse,
     TemplateCreateRequest,
     TemplateCreateResponse,
+    TemplateSummaryResponse,
+    UserCouponItemResponse,
 )
 from app.domain.validation_chain import TemplateValidationError
 from app.services.batch_push_service import BatchPushError
@@ -36,6 +39,37 @@ POSITIVE_ID_PATTERN = r"^[1-9][0-9]*$"
 async def health_check() -> dict[str, str]:
     """Liveness probe."""
     return {"status": "ok", "service": "coupon-hub"}
+
+
+@router.get("/center/config", response_model=CenterConfigResponse)
+async def get_center_config(request: Request) -> CenterConfigResponse:
+    return CenterConfigResponse(shop_public_url=request.app.state.settings.shop_public_url)
+
+
+@router.get("/templates", response_model=list[TemplateSummaryResponse])
+async def list_templates(
+    request: Request,
+    shop_number: Annotated[str | None, Query(pattern=POSITIVE_ID_PATTERN)] = None,
+    user_id: Annotated[str | None, Query(pattern=POSITIVE_ID_PATTERN)] = None,
+    active_only: bool = True,
+) -> list[TemplateSummaryResponse]:
+    return await request.app.state.template_service.list_templates(
+        shop_number=int(shop_number) if shop_number is not None else None,
+        user_id=int(user_id) if user_id is not None else None,
+        active_only=active_only,
+    )
+
+
+@router.get("/users/{user_id}/coupons", response_model=list[UserCouponItemResponse])
+async def list_user_coupons(
+    request: Request,
+    user_id: Annotated[str, ApiPath(pattern=POSITIVE_ID_PATTERN)],
+    shop_number: Annotated[str | None, Query(pattern=POSITIVE_ID_PATTERN)] = None,
+) -> list[UserCouponItemResponse]:
+    return await request.app.state.redemption_service.list_user_coupons(
+        int(user_id),
+        shop_number=int(shop_number) if shop_number is not None else None,
+    )
 
 
 @router.post("/templates", response_model=TemplateCreateResponse)

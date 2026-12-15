@@ -113,6 +113,7 @@ class RuleSession:
         return MappingResult(
             {
                 "id": 9001,
+                "name": "满100减20",
                 "shop_number": 10001,
                 "coupon_type": 2,
                 "threshold_amount": Decimal("100.00"),
@@ -155,6 +156,7 @@ async def test_get_rule_prefers_complete_redis_cache(monkeypatch: pytest.MonkeyP
             "valid_end_ts": "200",
             "limit_per_user": "3",
             "status": "1",
+            "name": "满100减20",
         },
     )
     service = TemplateService(RuleRouter(), FakeRedisManager(redis), SnowflakeGenerator())  # type: ignore[arg-type]
@@ -180,6 +182,7 @@ async def test_get_rule_cache_miss_routes_one_template_shard_and_backfills() -> 
 
     assert rule is not None
     assert rule.limit_per_user == 3
+    assert rule.name == "满100减20"
     assert len(router.session_obj.statements) == 1
     sql, params = router.session_obj.statements[0]
     select_columns = sql.split(" FROM ", 1)[0]
@@ -188,6 +191,7 @@ async def test_get_rule_cache_miss_routes_one_template_shard_and_backfills() -> 
     assert params == {"id": 9001}
     assert await redis.hget("coupon:tpl:meta:9001", "discount_amount") == "20.00"
     assert await redis.hget("coupon:tpl:meta:9001", "limit_per_user") == "3"
+    assert await redis.hget("coupon:tpl:meta:9001", "name") == "满100减20"
     await redis.aclose()
 
 

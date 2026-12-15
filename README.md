@@ -46,6 +46,8 @@ uv run uvicorn app.main:app --reload --port 8001
 uv run arq app.worker.arq_worker.WorkerSettings
 ```
 
+用户领券中心位于 `http://127.0.0.1:8001/center`；「返回商城」优先使用 URL 参数 `return_url`，否则读取 `SHOP_PUBLIC_URL`。
+
 ### 6. 压测脚本
 
 ```powershell

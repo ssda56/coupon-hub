@@ -31,6 +31,12 @@
 - Lock/redeem/release use optimistic `UPDATE ... WHERE status=...` transitions and same-order idempotent retries. A five-minute ARQ cron releases locks older than 30 minutes across all eight shards.
 - `sdk/coupon_sdk` is an independent async client with only `httpx` and `pydantic` runtime dependencies, deterministic idempotency keys, bounded retries, and string snowflake IDs.
 
+## 2.2 User Coupon Center
+
+- `/center` is a read-only shopping-facing coupon center; `/` remains the engineering dashboard.
+- Template listings use one `shop_number` shard when filtered, otherwise fan out across all eight template shards, then overlay live Redis stock and per-user claim counts.
+- User coupon wallets route by `user_id` to one shard and attach template rules from Redis with single-shard DB fallback.
+
 ## 3. Implementation Phases
 
 - **Phase 1**: Install WSL Redis, copy `.env.example` -> `.env`, run `uv run python scripts/init_sharded_db.py`.
