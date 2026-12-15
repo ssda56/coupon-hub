@@ -203,8 +203,14 @@ class TemplateService:
             if shop_number is not None
             else self._router.all_targets("t_coupon_template")
         )
+        targets_by_db: dict[int, list[Any]] = {}
+        for target in targets:
+            targets_by_db.setdefault(target.db_idx, []).append(target)
         row_groups = await asyncio.gather(
-            *(self._fetch_template_rows(target, shop_number, active_only) for target in targets)
+            *(
+                self._fetch_db_template_rows(db_idx, db_targets, shop_number, active_only)
+                for db_idx, db_targets in targets_by_db.items()
+            )
         )
         rows = [dict(row) for group in row_groups for row in group]
         if not rows:
@@ -278,26 +284,34 @@ class TemplateService:
             key=lambda item: (state_rank[item.claim_state], -int(item.template_id)),
         )
 
-    async def _fetch_template_rows(
-        self, target: Any, shop_number: int | None, active_only: bool
+    async def _fetch_db_template_rows(
+        self,
+        db_idx: int,
+        targets: list[Any],
+        shop_number: int | None,
+        active_only: bool,
     ) -> list[dict[str, Any]]:
+        """Query all target tables within one physical DB over a single pooled session."""
         filters = ["`status` = 1"] if active_only else []
         params: dict[str, Any] = {}
         if shop_number is not None:
             filters.append("`shop_number` = :shop_number")
             params["shop_number"] = shop_number
         where_clause = f" WHERE {' AND '.join(filters)}" if filters else ""
-        async with self._router.session(target.db_idx) as session:
-            result = await session.execute(
-                text(
-                    f"SELECT `id`, `name`, `shop_number`, `coupon_type`, `threshold_amount`, "
-                    f"`discount_amount`, `discount_rate`, `stock`, `limit_per_user`, "
-                    f"`valid_start_time`, `valid_end_time`, `status` "
-                    f"FROM `{target.table_name}`{where_clause} ORDER BY `id` DESC"
-                ),
-                params,
-            )
-            return [dict(row) for row in result.mappings().all()]
+        rows: list[dict[str, Any]] = []
+        async with self._router.session(db_idx) as session:
+            for target in targets:
+                result = await session.execute(
+                    text(
+                        f"SELECT `id`, `name`, `shop_number`, `coupon_type`, `threshold_amount`, "
+                        f"`discount_amount`, `discount_rate`, `stock`, `limit_per_user`, "
+                        f"`valid_start_time`, `valid_end_time`, `status` "
+                        f"FROM `{target.table_name}`{where_clause} ORDER BY `id` DESC"
+                    ),
+                    params,
+                )
+                rows.extend(dict(row) for row in result.mappings().all())
+        return rows
 
     async def get_rule(self, template_id: int, shop_number: int) -> TemplateRule | None:
         """Read rules from Redis, falling back to exactly one template shard on a miss."""

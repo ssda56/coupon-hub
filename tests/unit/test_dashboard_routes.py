@@ -45,6 +45,7 @@ async def test_live_shard_counts_query_all_eight_approved_targets() -> None:
     assert len(rows) == 8
     assert sum(row["rows"] for row in rows) == 8
     assert {row["db"] for row in rows} == {"coupon_db_0", "coupon_db_1"}
-    assert {session.tables[0] for session in router.sessions} == {
+    assert len(router.sessions) == 2
+    assert {table for session in router.sessions for table in session.tables} == {
         f"t_user_coupon_{idx}" for idx in range(4)
     }

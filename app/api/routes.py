@@ -201,14 +201,30 @@ async def get_shard_distribution(request: Request) -> dict[str, Any]:
 
 async def _count_shard_rows(shard_router: Any, logical_table: str) -> list[dict[str, Any]]:
     targets = shard_router.all_targets(logical_table)
+    targets_by_db: dict[int, list[Any]] = {}
+    for target in targets:
+        targets_by_db.setdefault(target.db_idx, []).append(target)
 
-    async def count(target: Any) -> int:
-        async with shard_router.session(target.db_idx) as session:
-            result = await session.execute(text(f"SELECT COUNT(*) FROM `{target.table_name}`"))
-            return int(result.scalar_one())
+    async def count_db(db_idx: int, db_targets: list[Any]) -> dict[int, int]:
+        counts: dict[int, int] = {}
+        async with shard_router.session(db_idx) as session:
+            for target in db_targets:
+                result = await session.execute(text(f"SELECT COUNT(*) FROM `{target.table_name}`"))
+                counts[target.slot] = int(result.scalar_one())
+        return counts
 
-    rows = await asyncio.gather(*(count(target) for target in targets))
+    db_counts = await asyncio.gather(
+        *(count_db(db_idx, db_targets) for db_idx, db_targets in targets_by_db.items())
+    )
+    merged: dict[int, int] = {}
+    for counts in db_counts:
+        merged.update(counts)
     return [
-        {"slot": target.slot, "db": target.db_name, "table": target.table_name, "rows": row_count}
-        for target, row_count in zip(targets, rows, strict=True)
+        {
+            "slot": target.slot,
+            "db": target.db_name,
+            "table": target.table_name,
+            "rows": merged[target.slot],
+        }
+        for target in targets
     ]

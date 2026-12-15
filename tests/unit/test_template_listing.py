@@ -156,7 +156,8 @@ async def test_list_templates_fans_out_and_sorts_by_claim_state_priority() -> No
         "ENDED",
         "DISABLED",
     ]
-    assert len(router.sessions) == 8
+    assert len(router.sessions) == 2
+    assert sum(len(session.statements) for session in router.sessions) == 8
     await redis.aclose()
 
 

@@ -91,13 +91,13 @@ class ShardingRouter:
             url = self._settings.build_mysql_url(self._settings.shard_db_name(db_idx))
             self._engines[db_idx] = create_async_engine(
                 url,
-                pool_size=10,
-                max_overflow=20,
+                pool_size=4,
+                max_overflow=6,
                 pool_pre_ping=True,
-                pool_recycle=1800,
+                pool_recycle=240,
                 connect_args={
                     "connect_timeout": 10,
-                    "init_command": "SET time_zone = '+08:00'",
+                    "init_command": "SET time_zone = '+08:00', wait_timeout = 300",
                 },
             )
             self._sessionmakers[db_idx] = async_sessionmaker(
