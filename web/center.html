@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="Coupon Center 用户领券中心：领取优惠券，查看我的优惠券。" />
   <title>领券中心 · Coupon Center</title>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -38,7 +38,7 @@
       --deal-soft: #FFF1F2;
     }
     html { scroll-behavior: smooth; }
-    body { font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body { font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif; overflow-x: hidden; }
     [hidden] { display: none !important; }
 
     .tab-button { position: relative; border-bottom: 2px solid transparent; padding: 0.75rem 0.25rem; font-size: 1rem; font-weight: 600; color: rgba(25, 25, 25, 0.55); transition: color 160ms ease, border-color 160ms ease; }
@@ -47,12 +47,12 @@
     .tab-button:focus-visible { outline: 2px solid #3665F3; outline-offset: 2px; border-radius: 4px; }
 
     .ticket-card { position: relative; }
-    .ticket-face { width: 7rem; flex: 0 0 7rem; }
+    .ticket-face { width: 6.25rem; flex: 0 0 6.25rem; }
     .ticket-face[data-tone="deal"] { background-color: var(--deal); background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0)); }
     .ticket-face[data-tone="brand"] { background-color: var(--brand); background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0)); }
     .ticket-face::after { content: ""; position: absolute; right: 0; top: 0.75rem; bottom: 0.75rem; border-right: 1px dashed rgba(255, 255, 255, 0.55); }
     .ticket-card::before,
-    .ticket-card::after { content: ""; position: absolute; left: 7rem; z-index: 3; width: 1.25rem; height: 1.25rem; border-radius: 9999px; background: var(--canvas); box-shadow: 0 0 0 1px rgba(25, 25, 25, 0.08); transform: translateX(-50%); pointer-events: none; }
+    .ticket-card::after { content: ""; position: absolute; left: 6.25rem; z-index: 3; width: 1.25rem; height: 1.25rem; border-radius: 9999px; background: var(--canvas); box-shadow: 0 0 0 1px rgba(25, 25, 25, 0.08); transform: translateX(-50%); pointer-events: none; }
     .ticket-card::before { top: -0.625rem; }
     .ticket-card::after { bottom: -0.625rem; }
     @media (min-width: 640px) {
@@ -67,28 +67,26 @@
     }
   </style>
 </head>
-<body class="min-h-screen bg-canvas font-sans text-ink antialiased">
+<body class="min-h-screen overflow-x-hidden bg-canvas font-sans text-ink antialiased">
   <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:text-white">跳到主要内容</a>
 
   <header class="sticky top-0 z-40 border-b border-ink/10 bg-canvas/95 backdrop-blur">
-    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-6">
-      <div class="flex min-w-0 flex-wrap items-center gap-3">
-        <h1 class="whitespace-nowrap text-lg font-bold tracking-tight sm:text-xl">🎟️ Coupon Center · 领券中心</h1>
-        <a id="back-to-shop" href="/" class="inline-flex items-center gap-1 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-sm font-medium text-ink transition hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30">← 返回商城</a>
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-6">
+      <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+        <h1 class="min-w-0 truncate text-base font-bold tracking-tight sm:text-xl"><span class="sm:hidden">🎟️ 领券中心</span><span class="hidden sm:inline">🎟️ Coupon Center · 领券中心</span></h1>
+        <a id="back-to-shop" href="/" class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-ink/15 bg-white px-2.5 py-1.5 text-sm font-medium text-ink transition hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 sm:px-3">← 返回商城</a>
+        <a id="dev-console-link" href="/" aria-label="开发者演示台" class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-ink/15 px-2.5 py-1.5 text-sm font-medium text-ink transition hover:border-brand hover:text-brand sm:px-3">🔧 开发者演示台</a>
       </div>
-      <div class="ml-auto flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-        <form id="user-switch-form" class="flex items-center gap-1 rounded-full border border-ink/10 bg-surface px-2 py-1" novalidate>
-          <label for="user-id-input" class="pl-1 text-xs font-medium text-ink/60">当前用户 ID</label>
-          <input id="user-id-input" name="user_id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="1" pattern="[1-9][0-9]*" aria-label="当前用户 ID，可修改后切换" class="w-20 rounded-full border border-ink/10 bg-canvas px-2.5 py-1 text-sm font-semibold text-ink outline-none focus:border-brand sm:w-24" />
-          <button id="user-id-switch" type="submit" class="rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white transition hover:bg-brand/90">切换</button>
-        </form>
-        <a id="dev-console-link" href="/" class="inline-flex items-center gap-1 rounded-full border border-ink/15 px-3 py-1.5 text-sm font-medium text-ink transition hover:border-brand hover:text-brand">🔧 开发者演示台</a>
-      </div>
+      <form id="user-switch-form" class="order-3 flex w-full items-center gap-1 rounded-full border border-ink/10 bg-surface px-2 py-1 sm:order-none sm:ml-auto sm:w-auto" novalidate>
+        <label for="user-id-input" class="shrink-0 pl-1 text-xs font-medium text-ink/60">当前用户 ID</label>
+        <input id="user-id-input" name="user_id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="1" pattern="[1-9][0-9]*" aria-label="当前用户 ID，可修改后切换" class="min-w-0 flex-1 rounded-full border border-ink/10 bg-canvas px-2.5 py-1 text-base font-semibold text-ink outline-none focus:border-brand sm:w-24 sm:flex-none sm:text-sm" />
+        <button id="user-id-switch" type="submit" class="shrink-0 rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white transition hover:bg-brand/90">切换</button>
+      </form>
     </div>
   </header>
 
   <main id="main" class="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 sm:px-6">
-    <section class="relative overflow-hidden rounded-3xl bg-dealSoft px-6 py-8 sm:px-10 sm:py-10">
+    <section class="relative overflow-hidden rounded-3xl bg-dealSoft px-4 py-6 sm:px-10 sm:py-10">
       <span aria-hidden="true" class="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-deal/10"></span>
       <span aria-hidden="true" class="pointer-events-none absolute -bottom-24 right-24 h-40 w-40 rounded-full bg-brand/10"></span>
       <div class="relative max-w-2xl">
@@ -103,9 +101,9 @@
         <button id="tab-center" role="tab" type="button" aria-selected="true" aria-controls="panel-center" tabindex="0" class="tab-button">领券中心</button>
         <button id="tab-mine" role="tab" type="button" aria-selected="false" aria-controls="panel-mine" tabindex="-1" class="tab-button">我的优惠券</button>
       </div>
-      <form id="shop-filter-form" class="flex flex-wrap items-center gap-2 pb-2" role="search" aria-label="按店铺号筛选">
+      <form id="shop-filter-form" class="flex w-full flex-wrap items-center gap-2 pb-2 sm:w-auto" role="search" aria-label="按店铺号筛选">
         <label for="shop-filter-input" class="text-xs font-medium text-ink/60">店铺号筛选</label>
-        <input id="shop-filter-input" type="text" inputmode="numeric" autocomplete="off" placeholder="输入店铺号" class="w-28 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-sm text-ink outline-none placeholder:text-ink/40 focus:border-brand" />
+        <input id="shop-filter-input" type="text" inputmode="numeric" autocomplete="off" placeholder="输入店铺号" class="min-w-0 flex-1 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-base text-ink outline-none placeholder:text-ink/40 focus:border-brand sm:w-28 sm:flex-none sm:text-sm" />
         <button type="submit" class="rounded-full border border-ink/15 px-3 py-1.5 text-xs font-medium text-ink transition hover:border-brand hover:text-brand">筛选</button>
         <button id="shop-filter-clear" type="button" class="rounded-full px-2 py-1.5 text-xs text-ink/50 transition hover:text-brand">重置</button>
       </form>
@@ -355,14 +353,14 @@
         const rate = Number(coupon.discount_rate);
         if (Number.isFinite(rate)) {
           const zhe = rate > 1 ? rate : rate * 10;
-          valueLine.appendChild(el("span", "text-4xl font-bold leading-none tracking-tight", formatDecimal(zhe)));
+          valueLine.appendChild(el("span", "text-3xl font-bold leading-none tracking-tight sm:text-4xl", formatDecimal(zhe)));
           valueLine.appendChild(el("span", "text-lg font-bold", "折"));
         } else {
           valueLine.appendChild(el("span", "text-3xl font-bold leading-none", "折扣券"));
         }
       } else {
         valueLine.appendChild(el("span", "text-xl font-bold", "¥"));
-        valueLine.appendChild(el("span", "text-4xl font-bold leading-none tracking-tight", formatDecimal(coupon.discount_amount)));
+        valueLine.appendChild(el("span", "text-3xl font-bold leading-none tracking-tight sm:text-4xl", formatDecimal(coupon.discount_amount)));
       }
       face.appendChild(valueLine);
       face.appendChild(el("span", "relative mt-1 text-[11px] font-medium text-white/85", thresholdText(coupon.threshold_amount)));
@@ -383,15 +381,15 @@
       face.dataset.tone = type === 3 ? "brand" : "deal";
       fillFace(face, template);
 
-      const body = el("div", "flex min-w-0 flex-1 flex-col gap-2 p-4 sm:p-5");
-      const heading = el("div", "flex items-start justify-between gap-2");
-      heading.appendChild(el("h3", "min-w-0 text-base font-semibold leading-snug text-ink", template.name || "未命名优惠券"));
+      const body = el("div", "flex min-w-0 flex-1 flex-col gap-2 p-3.5 sm:p-5");
+      const heading = el("div", "flex flex-wrap items-start justify-between gap-2");
+      heading.appendChild(el("h3", "min-w-0 flex-1 text-base font-semibold leading-snug text-ink", template.name || "未命名优惠券"));
       heading.appendChild(el("span", "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold " + (available ? "bg-brand/10 text-brand" : "bg-ink/5 text-ink/50"), CLAIM_STATE_LABEL[claimState] || "不可领取"));
       body.appendChild(heading);
 
       const meta = el("div", "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/55");
       meta.appendChild(el("span", "", "店铺 " + (template.shop_number || "—")));
-      meta.appendChild(el("span", "", "有效期 " + formatDateTime(template.valid_start_time) + " 至 " + formatDateTime(template.valid_end_time)));
+      meta.appendChild(el("span", "min-w-0 break-words", "有效期 " + formatDateTime(template.valid_start_time) + " 至 " + formatDateTime(template.valid_end_time)));
       body.appendChild(meta);
 
       const totalStock = Math.max(0, Number(template.total_stock) || 0);
@@ -421,10 +419,10 @@
       stockBox.appendChild(limits);
       body.appendChild(stockBox);
 
-      const actionRow = el("div", "mt-auto flex items-end justify-between gap-3 pt-1");
-      const feedback = el("p", "min-h-4 flex-1 text-xs text-ink/55");
+      const actionRow = el("div", "mt-auto flex flex-wrap items-end justify-between gap-3 pt-1");
+      const feedback = el("p", "min-h-4 min-w-0 flex-1 text-xs text-ink/55");
       feedback.setAttribute("role", "status");
-      const button = el("button", "shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition " + (available ? "bg-brand text-white hover:bg-brand/90" : "cursor-not-allowed bg-ink/5 text-ink/40"), available ? "立即领取" : (CLAIM_STATE_LABEL[claimState] || "不可领取"));
+      const button = el("button", "min-h-[38px] max-w-full shrink-0 rounded-full px-4 py-2 text-center text-sm font-semibold transition " + (available ? "bg-brand text-white hover:bg-brand/90" : "cursor-not-allowed bg-ink/5 text-ink/40"), available ? "立即领取" : (CLAIM_STATE_LABEL[claimState] || "不可领取"));
       button.type = "button";
       button.disabled = !available;
       if (available) {
@@ -453,15 +451,15 @@
       face.dataset.tone = type === 3 ? "brand" : "deal";
       fillFace(face, coupon);
 
-      const body = el("div", "flex min-w-0 flex-1 flex-col gap-2 p-4 sm:p-5");
-      const heading = el("div", "flex items-start justify-between gap-2");
-      heading.appendChild(el("h3", "min-w-0 text-base font-semibold leading-snug text-ink", coupon.name || "未命名优惠券"));
+      const body = el("div", "flex min-w-0 flex-1 flex-col gap-2 p-3.5 sm:p-5");
+      const heading = el("div", "flex flex-wrap items-start justify-between gap-2");
+      heading.appendChild(el("h3", "min-w-0 flex-1 text-base font-semibold leading-snug text-ink", coupon.name || "未命名优惠券"));
       heading.appendChild(el("span", "shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold " + (COUPON_STATUS_STYLE[status] || "bg-ink/5 text-ink/50"), COUPON_STATUS_LABEL[status] || "未知状态"));
       body.appendChild(heading);
 
       const meta = el("div", "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/55");
       meta.appendChild(el("span", "", "店铺 " + (coupon.shop_number || "—")));
-      meta.appendChild(el("span", "", "有效期 " + formatDateTime(coupon.valid_start_time) + " 至 " + formatDateTime(coupon.valid_end_time)));
+      meta.appendChild(el("span", "min-w-0 break-words", "有效期 " + formatDateTime(coupon.valid_start_time) + " 至 " + formatDateTime(coupon.valid_end_time)));
       body.appendChild(meta);
 
       const details = el("div", "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/55");
@@ -469,11 +467,11 @@
       if (coupon.order_id) details.appendChild(el("span", "", "订单 " + coupon.order_id));
       body.appendChild(details);
 
-      const footer = el("div", "mt-auto flex items-end justify-between gap-3 pt-1");
+      const footer = el("div", "mt-auto flex flex-wrap items-end justify-between gap-3 pt-1");
       const note = el("p", "flex-1 text-xs text-ink/45", usable ? "可在结算时选择使用" : "该券当前不可使用");
       footer.appendChild(note);
       if (usable) {
-        const link = el("a", "inline-flex shrink-0 items-center gap-1 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand/90", "去商城使用 →");
+        const link = el("a", "inline-flex min-h-[38px] max-w-full shrink-0 items-center gap-1 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand/90", "去商城使用 →");
         link.href = state.returnUrl;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
