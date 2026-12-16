@@ -505,7 +505,8 @@
 
     function setView(prefix, view) {
       ["loading", "empty", "error", "guest"].forEach(function (name) {
-        byId(prefix + "-" + name).hidden = name !== view;
+        const node = byId(prefix + "-" + name);
+        if (node) node.hidden = name !== view;
       });
       byId(prefix + "-grid").hidden = view !== "grid";
     }
