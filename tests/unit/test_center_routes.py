@@ -131,3 +131,26 @@ def test_center_page_and_dashboard_page_are_both_available() -> None:
     assert dashboard.status_code == 200
     assert "可视化演示台" in dashboard.text
     assert "href='/center'" in dashboard.text
+
+
+def test_center_page_disables_cache_and_keeps_guest_browsing() -> None:
+    client = _client()
+    center = client.get("/center")
+
+    assert center.status_code == 200
+    assert center.headers["cache-control"] == "no-cache"
+    assert "innerHTML" not in center.text
+    assert (
+        'name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0,'
+        ' user-scalable=no, viewport-fit=cover"'
+    ) in center.text
+    assert "未登录 · 仅浏览" in center.text
+    assert "去商城登录后领取" in center.text
+    assert "请先在商城登录买家账号后再领取优惠券" in center.text
+    assert "请先从商城登录买家账号后查看我的优惠券" in center.text
+    assert "去商城登录 →" in center.text
+    assert 'id="user-switch-form"' not in center.text
+    assert 'id="user-id-input"' not in center.text
+    assert "switchUser(" not in center.text
+    assert 'userId: "1"' not in center.text
+    assert 'return "1";' not in center.text

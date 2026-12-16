@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="description" content="Coupon Center 用户领券中心：领取优惠券，查看我的优惠券。" />
   <title>领券中心 · Coupon Center</title>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -77,11 +77,10 @@
         <a id="back-to-shop" href="/" class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-ink/15 bg-white px-2 py-1.5 text-xs font-medium text-ink transition hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 sm:px-3 sm:text-sm">← 返回商城</a>
         <a id="dev-console-link" href="/" aria-label="开发者演示台" class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-ink/15 px-2 py-1.5 text-xs font-medium text-ink transition hover:border-brand hover:text-brand sm:px-3 sm:text-sm"><span class="sm:hidden">🔧 演示台</span><span class="hidden sm:inline">🔧 开发者演示台</span></a>
       </div>
-      <form id="user-switch-form" class="order-3 flex w-full items-center gap-1 rounded-full border border-ink/10 bg-surface px-2 py-1 sm:order-none sm:ml-auto sm:w-auto" novalidate>
-        <label for="user-id-input" class="shrink-0 pl-1 text-xs font-medium text-ink/60">当前用户 ID</label>
-        <input id="user-id-input" name="user_id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="1" pattern="[1-9][0-9]*" aria-label="当前用户 ID，可修改后切换" class="min-w-0 flex-1 rounded-full border border-ink/10 bg-canvas px-2.5 py-1 text-base font-semibold text-ink outline-none focus:border-brand sm:w-24 sm:flex-none sm:text-sm" />
-        <button id="user-id-switch" type="submit" class="shrink-0 rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white transition hover:bg-brand/90">切换</button>
-      </form>
+      <div class="order-3 flex w-full items-center justify-between gap-2 sm:order-none sm:ml-auto sm:w-auto sm:justify-start">
+        <span id="user-status-badge" class="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-ink/10 bg-surface px-3 py-1.5 text-xs font-medium text-ink/70" aria-live="polite">未登录 · 仅浏览</span>
+        <a id="user-login-link" href="/" data-use-link="true" class="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-brand px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand/90">去商城登录</a>
+      </div>
     </div>
   </header>
 
@@ -157,6 +156,12 @@
           <p id="coupon-error-message" class="mx-auto mt-1 max-w-md text-sm text-ink/60">请稍后重试。</p>
           <button id="coupon-retry" type="button" class="mt-4 rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-brand/90">重新加载</button>
         </div>
+        <div id="coupon-guest" hidden class="rounded-2xl border border-dashed border-ink/15 bg-surface px-6 py-16 text-center">
+          <div class="text-4xl" aria-hidden="true">🔐</div>
+          <h2 class="mt-3 text-base font-semibold text-ink">请先从商城登录买家账号后查看我的优惠券</h2>
+          <p class="mt-1 text-sm text-ink/60">登录商城后领取的优惠券会同步展示在这里。</p>
+          <a href="/" data-use-link="true" class="mt-4 inline-flex min-h-[38px] items-center justify-center rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand/90">去商城登录 →</a>
+        </div>
       </div>
       <div id="coupon-grid" hidden class="grid grid-cols-1 gap-4 md:grid-cols-2"></div>
     </section>
@@ -204,7 +209,7 @@
     };
 
     const state = {
-      userId: "1",
+      userId: "",
       returnUrl: "/",
       shopNumber: "",
       activeTab: "center",
@@ -241,7 +246,7 @@
     function readUserId() {
       const raw = readQueryParams().get("user_id");
       if (raw && /^[1-9][0-9]*$/.test(raw)) return raw;
-      return "1";
+      return "";
     }
 
     function isHttpUrl(value) {
@@ -273,6 +278,18 @@
       byId("back-to-shop").href = state.returnUrl;
       const links = document.querySelectorAll("[data-use-link]");
       for (const link of links) link.href = state.returnUrl;
+    }
+
+    function updateIdentity() {
+      const badge = byId("user-status-badge");
+      const loginLink = byId("user-login-link");
+      if (state.userId) {
+        badge.textContent = "商城买家 #" + state.userId;
+        loginLink.hidden = true;
+      } else {
+        badge.textContent = "未登录 · 仅浏览";
+        loginLink.hidden = false;
+      }
     }
 
     function showToast(message, tone) {
@@ -422,7 +439,8 @@
       const actionRow = el("div", "mt-auto flex flex-wrap items-end justify-between gap-3 pt-1");
       const feedback = el("p", "min-h-4 min-w-0 flex-1 text-xs text-ink/55");
       feedback.setAttribute("role", "status");
-      const button = el("button", "min-h-[38px] max-w-full shrink-0 rounded-full px-4 py-2 text-center text-sm font-semibold transition " + (available ? "bg-brand text-white hover:bg-brand/90" : "cursor-not-allowed bg-ink/5 text-ink/40"), available ? "立即领取" : (CLAIM_STATE_LABEL[claimState] || "不可领取"));
+      const actionLabel = available ? (state.userId ? "立即领取" : "去商城登录后领取") : (CLAIM_STATE_LABEL[claimState] || "不可领取");
+      const button = el("button", "min-h-[38px] max-w-full shrink-0 rounded-full px-4 py-2 text-center text-sm font-semibold transition " + (available ? "bg-brand text-white hover:bg-brand/90" : "cursor-not-allowed bg-ink/5 text-ink/40"), actionLabel);
       button.type = "button";
       button.disabled = !available;
       if (available) {
@@ -486,7 +504,7 @@
     }
 
     function setView(prefix, view) {
-      ["loading", "empty", "error"].forEach(function (name) {
+      ["loading", "empty", "error", "guest"].forEach(function (name) {
         byId(prefix + "-" + name).hidden = name !== view;
       });
       byId(prefix + "-grid").hidden = view !== "grid";
@@ -526,7 +544,7 @@
       const params = new URLSearchParams();
       params.set("active_only", "true");
       if (state.shopNumber) params.set("shop_number", state.shopNumber);
-      params.set("user_id", state.userId);
+      if (state.userId) params.set("user_id", state.userId);
       return "/api/v1/templates?" + params.toString();
     }
 
@@ -564,6 +582,13 @@
 
     async function loadCoupons(options) {
       const opts = options || {};
+      if (!state.userId) {
+        state.coupons = [];
+        state.couponsLoaded = false;
+        byId("coupon-count").textContent = "";
+        setView("coupon", "guest");
+        return;
+      }
       const requestId = ++state.couponRequest;
       if (!opts.silent) {
         byId("coupon-count").textContent = "";
@@ -588,8 +613,17 @@
       }
     }
 
+    function promptShopLogin() {
+      showToast("请先在商城登录买家账号后再领取优惠券", "info");
+      window.setTimeout(function () { window.location.href = state.returnUrl; }, 1200);
+    }
+
     async function claimCoupon(template, button, feedback) {
       if (button.disabled) return;
+      if (!state.userId) {
+        promptShopLogin();
+        return;
+      }
       const templateId = String(template.template_id);
       const originalLabel = button.textContent;
       button.disabled = true;
@@ -678,33 +712,6 @@
       loadCoupons();
     }
 
-    function switchUser(rawValue) {
-      const value = String(rawValue).trim();
-      if (!/^[1-9][0-9]*$/.test(value)) {
-        showToast("用户 ID 需为正整数，例如 10001。", "error");
-        byId("user-id-input").focus();
-        return;
-      }
-      if (value === state.userId) {
-        showToast("当前已是用户 " + value + "。", "info");
-        return;
-      }
-      state.userId = value;
-      byId("user-id-input").value = value;
-      try {
-        const url = new URL(window.location.href);
-        url.searchParams.set("user_id", value);
-        window.history.replaceState(null, "", url.toString());
-      } catch (error) {
-        // 地址栏不可写时不影响当前页面状态
-      }
-      state.templatesLoaded = false;
-      state.couponsLoaded = false;
-      showToast("已切换至用户 " + value + "。", "info");
-      loadTemplates();
-      loadCoupons();
-    }
-
     function bindEvents() {
       byId("tab-center").addEventListener("click", function () { setActiveTab("center"); });
       byId("tab-mine").addEventListener("click", function () { setActiveTab("mine"); });
@@ -722,10 +729,6 @@
           byId("tab-center").focus();
         }
       });
-      byId("user-switch-form").addEventListener("submit", function (event) {
-        event.preventDefault();
-        switchUser(byId("user-id-input").value);
-      });
       byId("shop-filter-form").addEventListener("submit", function (event) {
         event.preventDefault();
         applyShopFilter();
@@ -742,11 +745,11 @@
 
     async function init() {
       state.userId = readUserId();
-      byId("user-id-input").value = state.userId;
       state.shopNumber = readShopNumber();
       byId("shop-filter-input").value = state.shopNumber;
       state.returnUrl = readQueryReturnUrl() || "/";
       applyReturnUrl();
+      updateIdentity();
       bindEvents();
       setActiveTab("center");
       loadCoupons();

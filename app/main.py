@@ -74,7 +74,10 @@ def create_app() -> FastAPI:
 
         @app.get("/center", include_in_schema=False)
         async def coupon_center_index() -> FileResponse:
-            return FileResponse(WEB_DIR / "center.html")
+            return FileResponse(
+                WEB_DIR / "center.html",
+                headers={"Cache-Control": "no-cache"},
+            )
 
     return app
 
