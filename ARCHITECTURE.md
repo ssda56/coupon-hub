@@ -27,14 +27,14 @@
 ## 2.1 Shopping System TCC Integration
 
 - `t_user_coupon_*` stores `order_id`, `locked_at`, and `used_at`; status `3=LOCKED` participates in a TCC lifecycle: `preview` → `lock` (try) → `redeem` (confirm) or `release` (cancel).
-- Preview reads user coupons from one `user_id` shard, prefers Redis template rules, and on cache miss routes by the coupon row’s `shop_number` to exactly one template shard.
+- Preview reads user coupons from one `user_id` shard, prefers Redis template rules, and on cache miss routes by the coupon row’s `shop_number` to exactly one template shard. `shop_number=0` is a platform-wide coupon that participates in previews for any shop; rule lookups always use the coupon row’s own `shop_number`.
 - Lock/redeem/release use optimistic `UPDATE ... WHERE status=...` transitions and same-order idempotent retries. A five-minute ARQ cron releases locks older than 30 minutes across all eight shards.
 - `sdk/coupon_sdk` is an independent async client with only `httpx` and `pydantic` runtime dependencies, deterministic idempotency keys, bounded retries, and string snowflake IDs.
 
 ## 2.2 User Coupon Center
 
 - `/center` is a read-only shopping-facing coupon center; `/` remains the engineering dashboard.
-- Template listings use one `shop_number` shard when filtered, otherwise fan out across all eight template shards, then overlay live Redis stock and per-user claim counts.
+- Template listings fan out across all eight template shards when unfiltered. A `shop_number` filter queries that shop’s shard plus the platform shard (`shop_number=0`), returning both platform-wide and shop-specific templates, then overlays live Redis stock and per-user claim counts.
 - User coupon wallets route by `user_id` to one shard and attach template rules from Redis with single-shard DB fallback.
 
 ## 3. Implementation Phases

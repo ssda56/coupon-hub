@@ -28,7 +28,7 @@
       <p class='text-xs text-slate-400 mt-1'>提交后展示四个校验节点；保留 Idempotency-Key 再次提交可验证 409 拦截。</p>
       <form id='template-form' class='mt-4 grid grid-cols-2 gap-3 text-xs'>
         <label class='col-span-2 text-slate-300'>优惠券名称<input id='tpl-name' required maxlength='128' value='满100减20' class='mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-1.5 text-slate-100' /></label>
-        <label class='text-slate-300'>商家编号<input id='tpl-shop' required type='number' min='1' value='10001' class='mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-1.5 text-slate-100' /></label>
+        <label class='text-slate-300'>商家编号（0 = 全平台通用券）<input id='tpl-shop' required type='number' min='0' step='1' value='10001' class='mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-1.5 text-slate-100' /></label>
         <label class='text-slate-300'>券类型<select id='tpl-type' class='mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-1.5 text-slate-100'><option value='1'>立减</option><option value='2' selected>满减</option><option value='3'>折扣</option></select></label>
         <label class='text-slate-300'>门槛金额<input id='tpl-threshold' type='number' min='0' step='0.01' value='100' class='mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-1.5 text-slate-100' /></label>
         <label class='text-slate-300'>减免金额<input id='tpl-discount' type='number' min='0' step='0.01' value='20' class='mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2 py-1.5 text-slate-100' /></label>

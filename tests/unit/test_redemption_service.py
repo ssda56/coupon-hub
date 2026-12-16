@@ -121,8 +121,10 @@ class FakeRouter:
 class FakeTemplates:
     def __init__(self, rules: dict[int, TemplateRule]) -> None:
         self.rules = rules
+        self.calls: list[tuple[int, int]] = []
 
     async def get_rule(self, template_id: int, shop_number: int) -> TemplateRule | None:
+        self.calls.append((template_id, shop_number))
         return self.rules.get(template_id)
 
 
@@ -142,6 +144,7 @@ def _row(coupon_id: int, template_id: int, shop_number: int = 10001) -> dict[str
 def _rule(
     template_id: int,
     *,
+    shop_number: int = 10001,
     coupon_type: int = 1,
     threshold: Decimal = Decimal("0"),
     discount: Decimal = Decimal("20"),
@@ -152,7 +155,7 @@ def _rule(
 ) -> TemplateRule:
     return TemplateRule(
         template_id=template_id,
-        shop_number=10001,
+        shop_number=shop_number,
         coupon_type=CouponType(coupon_type),
         threshold_amount=threshold,
         discount_amount=discount,
@@ -278,3 +281,58 @@ async def test_redeem_rejects_unlocked_or_wrong_order() -> None:
         await service.redeem(
             CouponActionRequest(user_id="101", coupon_id=str(coupon_id), order_id="7")
         )
+
+
+@pytest.mark.parametrize(
+    ("requested_shop", "expected_ids", "expected_best", "expected_payable"),
+    [
+        (
+            "10001",
+            ["9007199254741001", "9007199254741003"],
+            "9007199254741001",
+            Decimal("120.00"),
+        ),
+        (
+            "10002",
+            ["9007199254741005", "9007199254741001"],
+            "9007199254741005",
+            Decimal("100.00"),
+        ),
+    ],
+)
+async def test_preview_matches_platform_general_coupons_across_shops(
+    requested_shop: str,
+    expected_ids: list[str],
+    expected_best: str,
+    expected_payable: Decimal,
+) -> None:
+    platform_template_id = 10
+    router = FakeRouter(
+        [
+            _row(9007199254741001, platform_template_id, shop_number=0),
+            _row(9007199254741003, 11, shop_number=10001),
+            _row(9007199254741005, 12, shop_number=10002),
+            _row(9007199254741007, 13, shop_number=99999),
+        ]
+    )
+    templates = FakeTemplates(
+        {
+            platform_template_id: _rule(
+                platform_template_id, shop_number=0, discount=Decimal("30")
+            ),
+            11: _rule(11, shop_number=10001, discount=Decimal("20")),
+            12: _rule(12, shop_number=10002, discount=Decimal("50")),
+            13: _rule(13, shop_number=99999, discount=Decimal("80")),
+        }
+    )
+    service = RedemptionService(router, templates)  # type: ignore[arg-type]
+
+    result = await service.preview(
+        CouponPreviewRequest(user_id="101", shop_number=requested_shop, order_amount="150.00")
+    )
+
+    assert [item.coupon_id for item in result.available_coupons] == expected_ids
+    assert result.best_coupon_id == expected_best
+    assert result.payable_amount == expected_payable
+    assert (platform_template_id, 0) in templates.calls
+    assert (platform_template_id, int(requested_shop)) not in templates.calls

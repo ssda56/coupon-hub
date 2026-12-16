@@ -54,9 +54,10 @@ class RedemptionService:
 
         available: list[CouponPreviewItem] = []
         for row in rows:
-            if int(row["shop_number"]) != shop_number:
+            coupon_shop_number = int(row["shop_number"])
+            if coupon_shop_number not in (0, shop_number):
                 continue
-            rule = await self._templates.get_rule(int(row["template_id"]), shop_number)
+            rule = await self._templates.get_rule(int(row["template_id"]), coupon_shop_number)
             if rule is None:
                 continue
             try:
@@ -89,7 +90,10 @@ class RedemptionService:
         filters = ["`user_id` = :user_id"]
         params: dict[str, Any] = {"user_id": user_id}
         if shop_number is not None:
-            filters.append("`shop_number` = :shop_number")
+            if shop_number == 0:
+                filters.append("`shop_number` = :shop_number")
+            else:
+                filters.append("`shop_number` IN (0, :shop_number)")
             params["shop_number"] = shop_number
         async with self._router.session(target.db_idx) as session:
             result = await session.execute(

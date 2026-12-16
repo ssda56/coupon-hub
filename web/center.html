@@ -102,7 +102,7 @@
       </div>
       <form id="shop-filter-form" class="flex w-full flex-wrap items-center gap-2 pb-2 sm:w-auto" role="search" aria-label="按店铺号筛选">
         <label for="shop-filter-input" class="text-xs font-medium text-ink/60">店铺号筛选</label>
-        <input id="shop-filter-input" type="text" inputmode="numeric" autocomplete="off" placeholder="输入店铺号" class="min-w-0 flex-1 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-base text-ink outline-none placeholder:text-ink/40 focus:border-brand sm:w-28 sm:flex-none sm:text-sm" />
+        <input id="shop-filter-input" type="text" inputmode="numeric" autocomplete="off" placeholder="输入店铺号（0 为平台通用）" class="min-w-0 flex-1 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-base text-ink outline-none placeholder:text-ink/40 focus:border-brand sm:w-28 sm:flex-none sm:text-sm" />
         <button type="submit" class="rounded-full border border-ink/15 px-3 py-1.5 text-xs font-medium text-ink transition hover:border-brand hover:text-brand">筛选</button>
         <button id="shop-filter-clear" type="button" class="rounded-full px-2 py-1.5 text-xs text-ink/50 transition hover:text-brand">重置</button>
       </form>
@@ -239,7 +239,7 @@
 
     function readShopNumber() {
       const raw = readQueryParams().get("shop_number");
-      if (raw && /^[1-9][0-9]*$/.test(raw)) return raw;
+      if (raw && /^(0|[1-9][0-9]*)$/.test(raw)) return raw;
       return "";
     }
 
@@ -358,6 +358,13 @@
       return "满¥" + formatDecimal(value) + "可用";
     }
 
+    function buildShopTag(shopNumber) {
+      if (String(shopNumber) === "0") {
+        return el("span", "inline-flex shrink-0 items-center rounded-full bg-deal px-2 py-0.5 text-[11px] font-semibold text-white", "全平台通用");
+      }
+      return el("span", "", "店铺 " + (shopNumber || "—"));
+    }
+
     function fillFace(face, coupon) {
       const type = Number(coupon.coupon_type);
       const decoration = el("span", "pointer-events-none absolute -right-4 -top-6 h-20 w-20 rounded-full bg-white/10", "");
@@ -405,7 +412,7 @@
       body.appendChild(heading);
 
       const meta = el("div", "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/55");
-      meta.appendChild(el("span", "", "店铺 " + (template.shop_number || "—")));
+      meta.appendChild(buildShopTag(template.shop_number));
       meta.appendChild(el("span", "min-w-0 break-words", "有效期 " + formatDateTime(template.valid_start_time) + " 至 " + formatDateTime(template.valid_end_time)));
       body.appendChild(meta);
 
@@ -476,7 +483,7 @@
       body.appendChild(heading);
 
       const meta = el("div", "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/55");
-      meta.appendChild(el("span", "", "店铺 " + (coupon.shop_number || "—")));
+      meta.appendChild(buildShopTag(coupon.shop_number));
       meta.appendChild(el("span", "min-w-0 break-words", "有效期 " + formatDateTime(coupon.valid_start_time) + " 至 " + formatDateTime(coupon.valid_end_time)));
       body.appendChild(meta);
 
@@ -692,8 +699,8 @@
     function applyShopFilter() {
       const input = byId("shop-filter-input");
       const value = input.value.trim();
-      if (value !== "" && !/^[1-9][0-9]*$/.test(value)) {
-        showToast("店铺号需为正整数，请重新输入。", "error");
+      if (value !== "" && !/^(0|[1-9][0-9]*)$/.test(value)) {
+        showToast("店铺号需为非负整数（0 为平台通用），请重新输入。", "error");
         input.focus();
         return;
       }

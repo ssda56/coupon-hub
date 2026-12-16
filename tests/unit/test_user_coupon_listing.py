@@ -39,7 +39,10 @@ class FakeSession:
         table_name = sql.split("FROM `", 1)[1].split("`", 1)[0]
         rows = list(self.router.rows.get((self.db_idx, table_name), []))
         if "shop_number" in params:
-            rows = [row for row in rows if row["shop_number"] == params["shop_number"]]
+            if "`shop_number` IN (0, :shop_number)" in sql:
+                rows = [row for row in rows if row["shop_number"] in (0, params["shop_number"])]
+            else:
+                rows = [row for row in rows if row["shop_number"] == params["shop_number"]]
         rows.sort(key=lambda row: int(row["id"]), reverse=True)
         return FakeResult(rows)
 
@@ -86,12 +89,17 @@ def _rule(template_id: int, *, expired: bool = False) -> TemplateRule:
 
 
 def _coupon(
-    coupon_id: int, template_id: int, status: int, order_id: int | None = None
+    coupon_id: int,
+    template_id: int,
+    status: int,
+    order_id: int | None = None,
+    *,
+    shop_number: int = 10001,
 ) -> dict[str, Any]:
     return {
         "id": coupon_id,
         "template_id": template_id,
-        "shop_number": 10001,
+        "shop_number": shop_number,
         "status": status,
         "order_id": order_id,
         "claimed_at": datetime(2026, 1, 1, 8, 0),
@@ -138,3 +146,37 @@ async def test_list_user_coupons_applies_optional_shop_filter() -> None:
     await service.list_user_coupons(101, shop_number=10001)
 
     assert router.sessions[0].statements[0][1] == {"user_id": 101, "shop_number": 10001}
+    assert "`shop_number` IN (0, :shop_number)" in router.sessions[0].statements[0][0]
+
+
+async def test_list_user_coupons_for_shop_includes_platform_general_coupons() -> None:
+    router = FakeRouter()
+    target = router.route("t_user_coupon", 101)
+    router.rows[(target.db_idx, target.table_name)] = [
+        _coupon(1, 1, 0, shop_number=10002),
+        _coupon(2, 2, 0, shop_number=0),
+        _coupon(3, 3, 0, shop_number=10001),
+    ]
+    service = RedemptionService(router, FakeTemplates({1: _rule(1), 2: _rule(2)}))  # type: ignore[arg-type]
+
+    result = await service.list_user_coupons(101, shop_number=10002)
+
+    assert [(item.coupon_id, item.shop_number) for item in result] == [
+        ("2", "0"),
+        ("1", "10002"),
+    ]
+
+
+async def test_list_user_coupons_for_platform_shop_returns_only_platform_coupons() -> None:
+    router = FakeRouter()
+    target = router.route("t_user_coupon", 101)
+    router.rows[(target.db_idx, target.table_name)] = [
+        _coupon(1, 1, 0, shop_number=10002),
+        _coupon(2, 2, 0, shop_number=0),
+    ]
+    service = RedemptionService(router, FakeTemplates({2: _rule(2)}))  # type: ignore[arg-type]
+
+    result = await service.list_user_coupons(101, shop_number=0)
+
+    assert [(item.coupon_id, item.shop_number) for item in result] == [("2", "0")]
+    assert "`shop_number` = :shop_number" in router.sessions[0].statements[0][0]

@@ -33,6 +33,7 @@ from app.services.template_service import TemplateWarmupError
 
 router = APIRouter(prefix="/api/v1", tags=["coupon-hub"])
 POSITIVE_ID_PATTERN = r"^[1-9][0-9]*$"
+NON_NEGATIVE_ID_PATTERN = r"^(0|[1-9][0-9]*)$"
 
 
 @router.get("/health")
@@ -49,7 +50,7 @@ async def get_center_config(request: Request) -> CenterConfigResponse:
 @router.get("/templates", response_model=list[TemplateSummaryResponse])
 async def list_templates(
     request: Request,
-    shop_number: Annotated[str | None, Query(pattern=POSITIVE_ID_PATTERN)] = None,
+    shop_number: Annotated[str | None, Query(pattern=NON_NEGATIVE_ID_PATTERN)] = None,
     user_id: Annotated[str | None, Query(pattern=POSITIVE_ID_PATTERN)] = None,
     active_only: bool = True,
 ) -> list[TemplateSummaryResponse]:
@@ -64,7 +65,7 @@ async def list_templates(
 async def list_user_coupons(
     request: Request,
     user_id: Annotated[str, ApiPath(pattern=POSITIVE_ID_PATTERN)],
-    shop_number: Annotated[str | None, Query(pattern=POSITIVE_ID_PATTERN)] = None,
+    shop_number: Annotated[str | None, Query(pattern=NON_NEGATIVE_ID_PATTERN)] = None,
 ) -> list[UserCouponItemResponse]:
     return await request.app.state.redemption_service.list_user_coupons(
         int(user_id),

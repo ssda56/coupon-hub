@@ -37,3 +37,38 @@ def test_discount_exceeding_threshold_stops_at_basic_rule_handler() -> None:
     assert exc_info.value.handler_name == "BasicRuleHandler"
     assert len(exc_info.value.trace) == 2
     assert exc_info.value.trace[-1].passed is False
+
+
+def test_platform_threshold_coupon_passes_all_handlers() -> None:
+    req = _valid_request().model_copy(update={"shop_number": 0})
+
+    trace = TemplateValidationChain().execute(req)
+
+    assert len(trace) == 4
+    assert all(step.passed for step in trace)
+
+
+def test_platform_percent_coupon_passes_all_handlers() -> None:
+    req = _valid_request().model_copy(
+        update={
+            "shop_number": 0,
+            "coupon_type": CouponType.PERCENT_DISCOUNT,
+            "discount_rate": Decimal("0.80"),
+            "discount_amount": Decimal("0.00"),
+        }
+    )
+
+    trace = TemplateValidationChain().execute(req)
+
+    assert len(trace) == 4
+    assert all(step.passed for step in trace)
+
+
+def test_negative_shop_number_is_rejected_by_not_null_handler() -> None:
+    req = _valid_request().model_copy(update={"shop_number": -1})
+
+    with pytest.raises(TemplateValidationError) as exc_info:
+        TemplateValidationChain().execute(req)
+
+    assert exc_info.value.handler_name == "NotNullParamHandler"
+    assert exc_info.value.message == "商家编号 shop_number 必须为非负整数，0 表示平台通用券"

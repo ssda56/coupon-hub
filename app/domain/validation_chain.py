@@ -41,8 +41,8 @@ class NotNullParamHandler(TemplateValidationHandler):
     def validate(self, req: TemplateCreateRequest) -> None:
         if not req.name.strip():
             raise ValueError("优惠券名称不能为空")
-        if req.shop_number <= 0:
-            raise ValueError("商家编号 shop_number 必须为正整数")
+        if req.shop_number < 0:
+            raise ValueError("商家编号 shop_number 必须为非负整数，0 表示平台通用券")
 
 
 class BasicRuleHandler(TemplateValidationHandler):

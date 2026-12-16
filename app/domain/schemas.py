@@ -23,7 +23,7 @@ class TemplateCreateRequest(BaseModel):
     """Merchant request payload for creating a coupon template."""
 
     name: str = Field(default="", max_length=128)
-    shop_number: int = Field(default=0)
+    shop_number: int = Field(default=0, description="商家编号，0 表示平台通用券")
     coupon_type: CouponType = CouponType.THRESHOLD_DISCOUNT
     threshold_amount: Decimal = Field(default=Decimal("0.00"))
     discount_amount: Decimal = Field(default=Decimal("0.00"))

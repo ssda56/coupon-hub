@@ -42,7 +42,10 @@ class FakeSession:
         if "`status` = 1" in sql:
             rows = [row for row in rows if row["status"] == 1]
         if "shop_number" in params:
-            rows = [row for row in rows if row["shop_number"] == params["shop_number"]]
+            if "`shop_number` IN (0, :shop_number)" in sql:
+                rows = [row for row in rows if row["shop_number"] in (0, params["shop_number"])]
+            else:
+                rows = [row for row in rows if row["shop_number"] == params["shop_number"]]
         rows.sort(key=lambda row: int(row["id"]), reverse=True)
         return FakeResult(rows)
 
@@ -123,7 +126,8 @@ async def test_list_templates_single_shop_uses_redis_stock_and_claimed_count() -
     assert result[0].claimed_count == 0
     assert result[0].name == "优惠券9007199254740995"
     assert len(router.sessions) == 1
-    assert "`shop_number` = :shop_number" in router.sessions[0].statements[0][0]
+    assert len(router.sessions[0].statements) == 2
+    assert "`shop_number` IN (0, :shop_number)" in router.sessions[0].statements[0][0]
     await redis.aclose()
 
 
@@ -174,4 +178,55 @@ async def test_list_templates_active_only_excludes_disabled_rows() -> None:
     result = await service.list_templates(shop_number=10001)
 
     assert [item.template_id for item in result] == ["101"]
+    await redis.aclose()
+
+
+async def test_list_templates_for_shop_includes_platform_general_templates() -> None:
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    router = FakeRouter()
+    shop_target = router.route("t_coupon_template", 10002)
+    platform_target = router.route("t_coupon_template", 0)
+    router.rows[(shop_target.db_idx, shop_target.table_name)] = [
+        _row(1110, 10002),
+        _row(1111, 10002),
+    ]
+    router.rows[(platform_target.db_idx, platform_target.table_name)] = [
+        _row(1100, 0),
+        _row(1101, 0),
+    ]
+    service = TemplateService(router, FakeRedisManager(redis), SnowflakeGenerator())  # type: ignore[arg-type]
+
+    result = await service.list_templates(shop_number=10002)
+
+    assert [(item.shop_number, item.template_id) for item in result] == [
+        ("0", "1101"),
+        ("0", "1100"),
+        ("10002", "1111"),
+        ("10002", "1110"),
+    ]
+    assert all(
+        "`shop_number` IN (0, :shop_number)" in sql for sql, _ in router.sessions[0].statements
+    )
+    await redis.aclose()
+
+
+async def test_list_templates_for_platform_shop_returns_only_platform_templates() -> None:
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    router = FakeRouter()
+    platform_target = router.route("t_coupon_template", 0)
+    shop_target = router.route("t_coupon_template", 10002)
+    router.rows[(platform_target.db_idx, platform_target.table_name)] = [
+        _row(1100, 0),
+        _row(1101, 0),
+    ]
+    router.rows[(shop_target.db_idx, shop_target.table_name)] = [_row(1111, 10002)]
+    service = TemplateService(router, FakeRedisManager(redis), SnowflakeGenerator())  # type: ignore[arg-type]
+
+    result = await service.list_templates(shop_number=0)
+
+    assert [(item.shop_number, item.template_id) for item in result] == [
+        ("0", "1101"),
+        ("0", "1100"),
+    ]
+    assert "`shop_number` = :shop_number" in router.sessions[0].statements[0][0]
     await redis.aclose()
